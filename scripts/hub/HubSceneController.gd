@@ -159,7 +159,7 @@ func _ensure_mission_terminal() -> void:
 		return
 	var term := MissionTerminalScript.new()
 	term.name = "MissionTerminal"
-	term.position = Vector3(-0.65, 0.65, 0.0)
+	term.position = Vector3(0.0, 0.65, 0.0)
 
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()

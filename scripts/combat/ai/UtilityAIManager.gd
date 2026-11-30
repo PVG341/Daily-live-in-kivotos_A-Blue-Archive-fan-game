@@ -55,7 +55,21 @@ func evaluate_unit_utility(
 		"status_tag": "",
 	}
 
-	# 1. Evade incoming red TelegraphedAoE zones (highest survival instinct)
+	var living_enemies: Array = []
+	for e in enemies:
+		if e != null and is_instance_valid(e) and _is_alive(e):
+			living_enemies.append(e)
+	var los_cache: Dictionary = {}
+
+	var prio_target: Object = null
+	if directives != null:
+		if directives.has_method(&"get_target_for_unit") and not student_id.is_empty():
+			prio_target = directives.get_target_for_unit(student_id)
+		elif directives.has_method(&"get_valid_priority_target"):
+			prio_target = directives.get_valid_priority_target()
+	var valid_prio: Object = prio_target if (prio_target != null and is_instance_valid(prio_target) and _is_alive(prio_target)) else null
+
+	# 1. Evade incoming red TelegraphedAoE zones (outranks autonomous combat, yields to active Commander directives)
 	for aoe in active_aoes:
 		if aoe == null or not is_instance_valid(aoe):
 			continue
@@ -66,14 +80,14 @@ func evaluate_unit_utility(
 		var offset_xz := Vector2(unit_pos.x - aoe_pos.x, unit_pos.z - aoe_pos.z)
 		var dist_xz: float = offset_xz.length()
 		if dist_xz <= aoe_rad + 0.8:
-			var esc_dir: Vector2 = (offset_xz / dist_xz) if dist_xz > 0.05 else _unit_spread_dir(unit)
-			var esc_dist: float = aoe_rad + 2.4
-			var escape_pos := Vector3(aoe_pos.x + esc_dir.x * esc_dist, unit_pos.y, aoe_pos.z + esc_dir.y * esc_dist)
+			var escape_pos: Vector3 = _compute_aoe_escape_pos(
+				unit, unit_pos, aoe, aoe_pos, aoe_rad, active_aoes, living_enemies, valid_prio, room_info
+			)
 			best = {
 				"action": "EVADE_AOE",
 				"target": aoe,
 				"target_pos": escape_pos,
-				"score": 120.0,
+				"score": 66.0,
 				"status_tag": "⚠️ NÉ AoE",
 			}
 			break
@@ -114,21 +128,7 @@ func evaluate_unit_utility(
 				"status_tag": "🛡️ RÚT LUI",
 			}
 
-	var living_enemies: Array = []
-	for e in enemies:
-		if e != null and is_instance_valid(e) and _is_alive(e):
-			living_enemies.append(e)
-	var los_cache: Dictionary = {}
-
 	# 4. Per-unit Tactical Zone directives (ASSAULT, DEFENSE, FREESHOT) with entry hysteresis
-	var prio_target: Object = null
-	if directives != null:
-		if directives.has_method(&"get_target_for_unit") and not student_id.is_empty():
-			prio_target = directives.get_target_for_unit(student_id)
-		elif directives.has_method(&"get_valid_priority_target"):
-			prio_target = directives.get_valid_priority_target()
-	var valid_prio: Object = prio_target if (prio_target != null and is_instance_valid(prio_target) and _is_alive(prio_target)) else null
-
 	var in_defense_lock: bool = false
 	if not unit_zone.is_empty():
 		var zone_id: int = int(unit_zone.get("id", 0))
@@ -136,7 +136,7 @@ func evaluate_unit_utility(
 		var zone_center: Vector3 = unit_zone.get("center", Vector3.ZERO)
 		var zone_rad: float = maxf(2.5, float(unit_zone.get("radius", 6.5)))
 		var dist_to_zone: float = Vector2(unit_pos.x, unit_pos.z).distance_to(Vector2(zone_center.x, zone_center.z))
-		var inner_anchor: Vector3 = _get_zone_inner_anchor(unit, unit_pos, allies, zone_center, zone_rad, covers, zone_type)
+		var inner_anchor: Vector3 = _get_zone_inner_anchor(unit, unit_pos, allies, zone_center, zone_rad, covers, zone_type, room_info)
 
 		if zone_type == "FREESHOT":
 			var freeshot_enemy: Object = _pick_enemy_in_zone(zone_center, zone_rad, living_enemies, valid_prio)
@@ -174,6 +174,7 @@ func evaluate_unit_utility(
 			else:
 				var def_enemy: Object = valid_prio if valid_prio != null else _pick_best_enemy(unit, unit_pos, living_enemies, room_info, los_cache) if not living_enemies.is_empty() else null
 				var def_score: float = 76.0 * compliance_mult
+				var hold_def_score: float = 72.0 * compliance_mult
 				if def_enemy != null and def_score > float(best["score"]):
 					best = {
 						"action": "DEFEND_ZONE_ENGAGE",
@@ -184,12 +185,12 @@ func evaluate_unit_utility(
 						"score": def_score,
 						"status_tag": "🛡️ PHÒNG THỦ & BẮN",
 					}
-				elif 64.0 > float(best["score"]):
+				elif hold_def_score > float(best["score"]):
 					best = {
 						"action": "HOLD_DEFENSE_ZONE",
 						"target": null,
 						"target_pos": inner_anchor,
-						"score": 64.0,
+						"score": hold_def_score,
 						"status_tag": "🛡️ GIỮ VỊ TRÍ",
 					}
 		else:
@@ -210,7 +211,7 @@ func evaluate_unit_utility(
 						"status_tag": "🚩 TIẾN VÀO VÙNG",
 					}
 
-	# 4b. Per-unit Advance Vector (Attack-Move: march toward destination while firing at enemies in range & LOS)
+	# 4b. Per-unit Advance Vector (Attack-Move: march toward destination while firing; squad transitions uniformly upon full rally)
 	var adv_target_var: Variant = null
 	if directives != null:
 		if directives.has_method(&"get_advance_target_for_unit") and not student_id.is_empty():
@@ -219,12 +220,19 @@ func evaluate_unit_utility(
 			adv_target_var = directives.get("advance_target")
 	if adv_target_var is Vector3:
 		var adv_dest: Vector3 = adv_target_var as Vector3
+		var adv_anchor: Vector3 = _get_zone_inner_anchor(unit, unit_pos, allies, adv_dest, 2.8, [], "ASSAULT", room_info)
 		var dist_adv: float = Vector2(unit_pos.x, unit_pos.z).distance_to(Vector2(adv_dest.x, adv_dest.z))
-		if dist_adv <= 1.2:
-			if directives != null and directives.has_method(&"clear_advance_target_for_unit") and not student_id.is_empty():
+		var dist_anchor: float = Vector2(unit_pos.x, unit_pos.z).distance_to(Vector2(adv_anchor.x, adv_anchor.z))
+		var unit_at_rally: bool = (dist_anchor <= 0.95 or (dist_adv <= 1.85 and not _is_segment_blocked_by_wall(unit_pos, adv_dest, room_info, 0.34)))
+		var all_group_arrived: bool = _check_advance_group_arrived(
+			unit, unit_at_rally, adv_dest, allies, directives, room_info
+		)
+		if all_group_arrived:
+			if directives != null and directives.has_method(&"clear_advance_group_for_target"):
+				directives.clear_advance_group_for_target(adv_dest, 0.65)
+			elif directives != null and directives.has_method(&"clear_advance_target_for_unit") and not student_id.is_empty():
 				directives.clear_advance_target_for_unit(student_id)
 		else:
-			var adv_anchor: Vector3 = _get_zone_inner_anchor(unit, unit_pos, allies, adv_dest, 2.8, [], "ASSAULT")
 			var atk_range_adv: float = maxf(6.0, float(unit.get(&"attack_range")) if (&"attack_range" in unit) else 10.0)
 			var pen_adv: int = int(unit.get(&"penetration_power")) if (&"penetration_power" in unit) else 0
 			var engage_on_march: Object = null
@@ -242,12 +250,13 @@ func evaluate_unit_utility(
 						engage_on_march = enemy
 			var adv_score: float = 73.0 * compliance_mult
 			if adv_score > float(best["score"]):
+				var adv_tag: String = "⚔️ TIẾN CÔNG" if engage_on_march != null else ("⏳ TẬP HỢP" if unit_at_rally else "➔ TIẾN QUÂN")
 				best = {
 					"action": "ADVANCE_ENGAGE",
 					"target": engage_on_march,
 					"target_pos": adv_anchor,
 					"score": adv_score,
-					"status_tag": "⚔️ TIẾN CÔNG" if engage_on_march != null else "➔ TIẾN QUÂN",
+					"status_tag": adv_tag,
 				}
 
 	# 5. Commander Priority Target directive (skipped when locked inside Defense perimeter so unit won't chase outside)
@@ -344,7 +353,7 @@ func _pick_best_enemy(unit: Object, unit_pos: Vector3, living_enemies: Array, ro
 			chosen = enemy
 	return chosen
 
-func _get_zone_inner_anchor(unit: Object, unit_pos: Vector3, allies: Array, zone_center: Vector3, zone_rad: float, covers: Array, zone_type: String) -> Vector3:
+func _get_zone_inner_anchor(unit: Object, unit_pos: Vector3, allies: Array, zone_center: Vector3, zone_rad: float, covers: Array, zone_type: String, room_info: Object = null) -> Vector3:
 	if zone_type == "DEFENSE":
 		var best_cover: Variant = null
 		var best_d: float = INF
@@ -363,12 +372,162 @@ func _get_zone_inner_anchor(unit: Object, unit_pos: Vector3, allies: Array, zone
 		if best_cover != null:
 			return _get_pos(best_cover)
 
+	var safe_center := Vector3(zone_center.x, unit_pos.y, zone_center.z)
+	if _is_point_blocked_by_wall(safe_center, room_info, 0.50):
+		var found_safe: bool = false
+		var search_angles: Array[float] = [0.0, PI * 0.25, -PI * 0.25, PI * 0.5, -PI * 0.5, PI * 0.75, -PI * 0.75, PI]
+		for r in [1.0, 2.0, 3.0]:
+			for a in search_angles:
+				var ring_cand := Vector3(zone_center.x + cos(a) * r, unit_pos.y, zone_center.z + sin(a) * r)
+				if not _is_point_blocked_by_wall(ring_cand, room_info, 0.52):
+					safe_center = ring_cand
+					found_safe = true
+					break
+			if found_safe:
+				break
+
 	var slot_idx: int = allies.find(unit)
 	if slot_idx < 0:
 		slot_idx = abs(unit.get_instance_id()) % 4
-	var angle: float = (PI * 0.25) + float(slot_idx % 4) * (TAU / 4.0)
+	var base_angle: float = (PI * 0.25) + float(slot_idx % 4) * (TAU / 4.0)
 	var offset_len: float = clampf(zone_rad * 0.42, 1.4, 2.8)
-	return Vector3(zone_center.x + cos(angle) * offset_len, unit_pos.y, zone_center.z + sin(angle) * offset_len)
+	var angle_offsets: Array[float] = [0.0, PI * 0.25, -PI * 0.25, PI * 0.5, -PI * 0.5, PI * 0.75, -PI * 0.75, PI]
+	for rad in [offset_len, offset_len * 0.55]:
+		for da in angle_offsets:
+			var a: float = base_angle + da
+			var cand := Vector3(safe_center.x + cos(a) * rad, unit_pos.y, safe_center.z + sin(a) * rad)
+			if not _is_point_blocked_by_wall(cand, room_info, 0.52) and not _is_segment_blocked_by_wall(safe_center, cand, room_info, 0.34):
+				return cand
+	return safe_center
+
+func _check_advance_group_arrived(unit: Object, unit_at_rally: bool, adv_dest: Vector3, allies: Array, directives: Object, room_info: Object) -> bool:
+	if not unit_at_rally:
+		return false
+	if directives == null or not (&"unit_advance_map" in directives):
+		return true
+	var adv_map_var: Variant = directives.get(&"unit_advance_map")
+	if not (adv_map_var is Dictionary):
+		return true
+	var adv_map := adv_map_var as Dictionary
+	var dest_xz := Vector2(adv_dest.x, adv_dest.z)
+	for ally in allies:
+		if ally == null or not is_instance_valid(ally) or not _is_alive(ally) or ally == unit:
+			continue
+		var ally_id: String = _get_unit_student_id(ally)
+		if ally_id.is_empty() or not adv_map.has(ally_id):
+			continue
+		var peer_dest_v: Variant = adv_map[ally_id]
+		if not (peer_dest_v is Vector3):
+			continue
+		var peer_dest := peer_dest_v as Vector3
+		if Vector2(peer_dest.x, peer_dest.z).distance_to(dest_xz) > 0.65:
+			continue
+		if (&"has_player_order" in ally) and bool(ally.get(&"has_player_order")):
+			continue
+		var p_pos: Vector3 = _get_pos(ally)
+		var p_dist_adv: float = Vector2(p_pos.x, p_pos.z).distance_to(dest_xz)
+		var clear_to_dest: bool = not _is_segment_blocked_by_wall(p_pos, adv_dest, room_info, 0.34)
+		if p_dist_adv <= 3.2 and clear_to_dest:
+			continue
+		var p_anchor: Vector3 = _get_zone_inner_anchor(ally, p_pos, allies, adv_dest, 2.8, [], "ASSAULT", room_info)
+		var p_dist_anchor: float = Vector2(p_pos.x, p_pos.z).distance_to(Vector2(p_anchor.x, p_anchor.z))
+		if p_dist_anchor > 1.25 or _is_segment_blocked_by_wall(p_pos, p_anchor, room_info, 0.34):
+			return false
+	return true
+
+func _compute_aoe_escape_pos(
+	unit: Object,
+	unit_pos: Vector3,
+	aoe: Object,
+	aoe_pos: Vector3,
+	aoe_rad: float,
+	active_aoes: Array,
+	living_enemies: Array,
+	valid_prio: Object,
+	room_info: Object
+) -> Vector3:
+	var fwd_dir := Vector2(0.0, -1.0)
+	if valid_prio != null and is_instance_valid(valid_prio):
+		var p_pos: Vector3 = _get_pos(valid_prio)
+		var to_prio := Vector2(p_pos.x - unit_pos.x, p_pos.z - unit_pos.z)
+		if to_prio.length() > 0.1:
+			fwd_dir = to_prio.normalized()
+	elif not living_enemies.is_empty():
+		var best_d: float = INF
+		var best_delta := Vector2.ZERO
+		for enemy in living_enemies:
+			var e_pos: Vector3 = _get_pos(enemy)
+			var delta_xz := Vector2(e_pos.x - unit_pos.x, e_pos.z - unit_pos.z)
+			var d: float = delta_xz.length()
+			if d < best_d:
+				best_d = d
+				best_delta = delta_xz
+		if best_delta.length() > 0.1:
+			fwd_dir = best_delta.normalized()
+
+	var esc_dist: float = aoe_rad + 1.8
+	var side_pref: float = 1.0 if (abs(unit.get_instance_id()) % 2 == 0) else -1.0
+	var lat_pref: Vector2 = fwd_dir.rotated(PI * 0.5 * side_pref)
+	var cand_dirs: Array[Vector2] = [
+		fwd_dir,
+		fwd_dir.rotated(PI * 0.25),
+		fwd_dir.rotated(-PI * 0.25),
+		fwd_dir.rotated(PI * 0.5),
+		fwd_dir.rotated(-PI * 0.5),
+		fwd_dir.rotated(PI * 0.75),
+		fwd_dir.rotated(-PI * 0.75),
+		-fwd_dir,
+	]
+	var radial_xz := Vector2(unit_pos.x - aoe_pos.x, unit_pos.z - aoe_pos.z)
+	if radial_xz.length() > 0.15:
+		cand_dirs.append(radial_xz.normalized())
+
+	var warn_dur: float = float(aoe.get(&"warn_duration")) if (&"warn_duration" in aoe) else 1.5
+	var elapsed_t: float = float(aoe.get(&"elapsed")) if (&"elapsed" in aoe) else 0.0
+	var rem_time: float = maxf(0.25, warn_dur - elapsed_t)
+	var unit_spd: float = maxf(3.5, float(unit.get(&"speed")) if (&"speed" in unit) else 5.0)
+
+	var best_cand := Vector3(aoe_pos.x + fwd_dir.x * esc_dist, unit_pos.y, aoe_pos.z + fwd_dir.y * esc_dist)
+	var best_score: float = -INF
+	for d in cand_dirs:
+		var cand := Vector3(aoe_pos.x + d.x * esc_dist, unit_pos.y, aoe_pos.z + d.y * esc_dist)
+		var move_dist: float = Vector2(cand.x - unit_pos.x, cand.z - unit_pos.z).length()
+		var sc: float = d.dot(fwd_dir) * 12.0 - move_dist * 1.4 + d.dot(lat_pref) * 0.35
+		if _is_point_blocked_by_wall(cand, room_info, 0.50) or _is_segment_blocked_by_wall(unit_pos, cand, room_info, 0.34):
+			sc -= 200.0
+		for other_aoe in active_aoes:
+			if other_aoe == null or other_aoe == aoe or not is_instance_valid(other_aoe):
+				continue
+			if bool(other_aoe.get(&"has_detonated")):
+				continue
+			var o_pos: Vector3 = _get_pos(other_aoe)
+			var o_rad: float = float(other_aoe.get(&"radius"))
+			if Vector2(cand.x - o_pos.x, cand.z - o_pos.z).length() <= o_rad + 0.8:
+				sc -= 120.0
+				break
+		if maxf(0.0, move_dist - 1.8) > unit_spd * rem_time:
+			sc -= 30.0
+		if sc > best_score:
+			best_score = sc
+			best_cand = cand
+	return best_cand
+
+func _is_point_blocked_by_wall(world_pos: Vector3, room_info: Object, padding: float = 0.50) -> bool:
+	if room_info == null or not is_instance_valid(room_info) or not room_info.has_method(&"find_wall_blocking_point"):
+		return false
+	return room_info.find_wall_blocking_point(world_pos, padding) != null
+
+func _is_segment_blocked_by_wall(from_pos: Vector3, to_pos: Vector3, room_info: Object, padding: float = 0.34) -> bool:
+	if room_info == null or not is_instance_valid(room_info) or not room_info.has_method(&"find_movement_blocker_along_segment"):
+		return false
+	return room_info.find_movement_blocker_along_segment(from_pos, to_pos, padding) != null
+
+func _get_unit_student_id(unit: Object) -> String:
+	var sid: String = str(unit.name) if unit is Node else ""
+	var udata: Variant = unit.get(&"unit_data")
+	if udata != null and udata is StudentData and not (udata as StudentData).id.is_empty():
+		return (udata as StudentData).id
+	return sid
 
 func _pick_enemy_in_zone(zone_center: Vector3, zone_rad: float, living_enemies: Array, prio_target: Object) -> Object:
 	if prio_target != null and is_instance_valid(prio_target) and _is_alive(prio_target):

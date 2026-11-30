@@ -262,6 +262,19 @@ Trước khi chuyển sang Phase 5, toàn bộ 60 scripts GDScript và 22 bộ t
 * **Kiểm thử Xác minh:** Bổ sung bộ test end-to-end `tests/test_phase3a_sortie_loop.gd`; toàn bộ **26/26 suite headless pass** (`0` `SCRIPT ERROR`, `OBJECT_ORPHAN_NODE_COUNT == 0`) và smoke-test cả `combat_arena.tscn` lẫn `schale_building.tscn` sạch lỗi.
 * **Backlog Hậu kỳ (sau Phase 4 / Phase 5):** Triển khai các **Phòng Boss Đặc biệt (Total Assault: Binah, Hod, ...)** trên trường `mode: "RAID_BOSS"` đã chừa sẵn trong `SortieDispatchService.MISSION_CATALOG`.
 
+---
+
+## 14b. Bản vá QA Phase 3A & Tối ưu Điều hướng / AI Chiến thuật (`ADVANCE_ENGAGE`, `Parapet`, `EVADE_AOE`)
+
+* **Hotfix QA Phase 3A (`CombatArenaController.gd`, `HubSceneController.gd`, `SenseiController.gd`, `tests/test_phase3a_sortie_loop.gd`, `lessons.md`):**
+  * **Sửa tràn marker spawn về Sector 0 ở `difficulty = 2, 3`:** Bổ sung `_resolve_enemy_spawn_pos()` sử dụng đúng `sector_origin`, `sector_dims` của phân khu hiện tại, kẹp biên an toàn, kiểm tra `BattlefieldNavGrid` + chống chồng lấn, và cộng `sector_origin` cho fallback `player_spawns` và `boss.position`.
+  * **Tương tác `MissionTerminal` khi ngồi ghế trong Hub:** Đưa `MissionTerminal` về giữa bàn `Vector3(0.0, 0.65, 0.0)` tách khỏi `CoffeeItem`/`DeskLight`, mở rộng `seated_interact_distance = 3.0m` có điều kiện khi ngồi và loại trừ `active_chair` khỏi nón nhìn/vùng gần, giữ `[Space]` để đứng dậy bất kỳ lúc nào và chặn input khi đang mở UI.
+* **Vá 3 lỗi Điều hướng & AI Chiến đấu (`DestructibleWall3D.gd`, `CombatRoomData.gd`, `BattlefieldNavGrid.gd`, `CommanderDirectiveSystem.gd`, `UtilityAIManager.gd`, `CombatArenaController.gd`):**
+  * **Chống kẹt tường / lan can cao `Parapet`:** Bổ sung kiểm tra va chạm 2D XZ thuần túy (`intersects_segment_xz()`) và bỏ giới hạn Y trong `intersects_point_xz()` để phát hiện sớm lan can trên `HighGround`; sửa `BattlefieldNavGrid.find_path_xz()` không trả về tọa độ đích bị chặn, nâng cấp `_get_zone_inner_anchor()` chọn neo không kẹt tường, và tự snap `flat_target` + nới tách đồng đội khi vòng tránh chướng ngại vật.
+  * **Đồng bộ tập hợp đội hình `ADVANCE_ENGAGE` khi qua màn mới:** Khắc phục lỗi lệch ngưỡng dừng (`1.4m` anchor vs `1.2m` clear) bằng `clear_advance_group_for_target()` và `_check_advance_group_arrived()` kiểm tra toàn nhóm ở cùng phía không bị tường chắn trước khi chuyển đồng loạt sang giao tranh/tập kích.
+  * **Ưu tiên Chỉ thị hơn né AoE Boss & né tiến/ngang (`EVADE_AOE`):** Hạ điểm `EVADE_AOE` xuống `66.0` (dưới toàn bộ chỉ thị Chỉ huy `68.3–82+`, trên hành vi tự trị `<= 62.0`, nâng `HOLD_DEFENSE_ZONE` lên `72.0 * compliance_mult`), đồng thời chọn hướng thoát tiến/ngang không kẹt tường về phía Boss qua `_compute_aoe_escape_pos()` thay vì chỉ chạy lùi tạo vòng lặp tiến–lùi.
+* **Kiểm thử Xác minh:** Mở rộng `# 4h.` và `# 6.` trong `tests/test_combat_arena_flow.gd` + `# 1b.` / `# 7.` trong `tests/test_phase3a_sortie_loop.gd`; toàn bộ **26/26 bộ test headless pass** và cả 2 bài smoke-test scene đều sạch `SCRIPT ERROR`.
+
 
 
 

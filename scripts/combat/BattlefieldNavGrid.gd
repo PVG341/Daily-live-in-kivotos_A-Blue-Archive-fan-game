@@ -356,10 +356,20 @@ func find_path_xz(from_pos: Vector3, to_pos: Vector3) -> Array[Vector3]:
 		return result
 	var start_cell := find_nearest_walkable_cell(from_pos)
 	var goal_cell := find_nearest_walkable_cell(to_pos)
+	var raw_goal_cell := world_to_cell(to_pos)
+	var raw_goal_blocked: bool = (
+		raw_goal_cell.x < 0
+		or raw_goal_cell.y < 0
+		or grid.is_point_solid(raw_goal_cell)
+		or is_point_blocked_by_static(to_pos, 0.36)
+	)
 	if start_cell.x < 0 or goal_cell.x < 0:
 		return result
 	if start_cell == goal_cell:
-		result.append(Vector3(to_pos.x, from_pos.y, to_pos.z))
+		if raw_goal_blocked:
+			result.append(cell_to_world(goal_cell, from_pos.y))
+		else:
+			result.append(Vector3(to_pos.x, from_pos.y, to_pos.z))
 		return result
 
 	var raw_pts: PackedVector2Array = grid.get_point_path(start_cell, goal_cell, true)
@@ -377,8 +387,7 @@ func find_path_xz(from_pos: Vector3, to_pos: Vector3) -> Array[Vector3]:
 		result.append(wp)
 
 	if not result.is_empty():
-		var raw_goal_cell := world_to_cell(to_pos)
-		if goal_cell == raw_goal_cell and not grid.is_point_solid(goal_cell):
+		if goal_cell == raw_goal_cell and not raw_goal_blocked:
 			result[result.size() - 1] = Vector3(to_pos.x, from_pos.y, to_pos.z)
 
 	return result

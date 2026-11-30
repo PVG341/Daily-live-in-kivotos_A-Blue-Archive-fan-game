@@ -981,6 +981,16 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 
 	var room_info := room_inst as CombatRoomDataScript
 	current_room_info = room_info
+	var sector_origin: Vector3 = Vector3.ZERO
+	var sector_dims: Vector2 = Vector2(64.0, 56.0)
+	if use_seamless and encounter_zone_manager != null:
+		sector_origin = encounter_zone_manager.get_sector_origin(room_index)
+		if room_index >= 0 and room_index < encounter_zone_manager.sector_metadata.size():
+			var smeta: Dictionary = encounter_zone_manager.sector_metadata[room_index]
+			sector_dims = smeta.get("sector_dimensions", sector_dims)
+	elif room_info != null:
+		sector_origin = room_info.global_position if room_info.is_inside_tree() else room_info.position
+		sector_dims = room_info.arena_size
 	if use_seamless:
 		if projectile_manager != null:
 			projectile_manager.set_wall_obstacles(encounter_zone_manager.get_all_wall_obstacles())
@@ -1012,7 +1022,7 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 			if i < player_spawns.size():
 				unit.position = player_spawns[i]
 			else:
-				unit.position = Vector3(-4.5 + float(i) * 3.0, 0.0, 20.0)
+				unit.position = sector_origin + Vector3(-4.5 + float(i) * 3.0, 0.0, 20.0)
 		proxy_factory.set_unit_selected(unit, false)
 		proxy_factory.update_unit_order_visual(unit, "")
 		proxy_factory.update_unit_hp_label(unit, unit.name, unit.current_hp, unit.max_hp, false)
@@ -1074,6 +1084,7 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 	var enemy_speed_up: bool = progression_manager != null and progression_manager.active_challenge_modifiers.has("ENEMY_SPEED_UP")
 	var double_boss: bool = progression_manager != null and progression_manager.active_challenge_modifiers.has("DOUBLE_BOSS_PHASE")
 
+	var used_enemy_spawns: Array[Vector3] = []
 	if room_type == "BOSS":
 		var boss := BossUnitScript.new()
 		boss.name = "Hieronymus_Proxy"
@@ -1089,7 +1100,8 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 		boss.detection_radius = 34.0
 		boss.facing_dir = Vector3(0.0, 0.0, 1.0)
 		boss.loot_table = _build_enemy_loot_table("BOSS", room_type)
-		boss.position = room_info.get_boss_spawn_position() if room_info != null else Vector3(0.0, 0.0, -9.5)
+		boss.position = room_info.get_boss_spawn_position() if room_info != null else (sector_origin + Vector3(0.0, 0.0, -9.5))
+		used_enemy_spawns.append(boss.position)
 		boss.patrol_origin = boss.position
 		proxy_factory.attach_unit_visuals(boss, "BOSS", Color(0.75, 0.15, 0.2), Color(1.0, 0.2, 0.2), 1.65)
 		proxy_factory.update_unit_hp_label(boss, "BOSS", boss.current_hp, boss.max_hp, true)
@@ -1168,10 +1180,8 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 			grunt.attack_cooldown *= 0.88
 		grunt.loot_table = _build_enemy_loot_table(grunt.enemy_type, room_type)
 		grunt.current_hp = grunt.max_hp
-		if j < enemy_spawns.size():
-			grunt.position = enemy_spawns[j]
-		else:
-			grunt.position = Vector3(-4.0 + float(j) * 3.0, 0.0, -7.5)
+		grunt.position = _resolve_enemy_spawn_pos(j, enemy_spawns, sector_origin, sector_dims, used_enemy_spawns)
+		used_enemy_spawns.append(grunt.position)
 		grunt.patrol_origin = grunt.position
 		proxy_factory.attach_unit_visuals(grunt, grunt.name, col, Color(1.0, 0.4, 0.3), base_scale, grunt.attack_range)
 		if attach_shield:
@@ -1818,7 +1828,7 @@ func _find_movement_blocker_along_segment(from_pos: Vector3, to_pos: Vector3) ->
 	for wall in walls:
 		if wall == null or not is_instance_valid(wall) or wall.is_destroyed:
 			continue
-		var res: Dictionary = wall.intersects_segment(seg_a, seg_b, 0.32)
+		var res: Dictionary = wall.intersects_segment_xz(seg_a, seg_b, 0.32) if wall.has_method(&"intersects_segment_xz") else wall.intersects_segment(seg_a, seg_b, 0.32)
 		if bool(res.get("hit", false)):
 			var t_val: float = float(res.get("t", 1.0))
 			if t_val < best_t:
@@ -1933,16 +1943,29 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 
 	var uid: int = unit.get_instance_id()
 	var flat_target := Vector3(target_pos.x, unit.position.y, target_pos.z)
+	var ng: Variant = _get_nav_grid()
+	if _is_point_blocked_by_any_wall(flat_target, 0.42):
+		if ng != null:
+			var safe_cell: Vector2i = ng.find_nearest_walkable_cell(flat_target)
+			if safe_cell.x >= 0 and safe_cell.y >= 0:
+				flat_target = ng.cell_to_world(safe_cell, unit.position.y)
+		else:
+			var tgt_blocker = _find_wall_blocking_point(flat_target, 0.42)
+			if tgt_blocker != null and tgt_blocker.has_method(&"get_push_out_offset"):
+				flat_target += tgt_blocker.get_push_out_offset(flat_target, 0.52)
+
 	if Vector2(unit.position.x, unit.position.z).distance_to(Vector2(flat_target.x, flat_target.z)) <= 0.15:
 		_unit_nav_paths.erase(uid)
 		return
 
 	var steer_target: Vector3 = flat_target
+	var is_detouring: bool = false
+	var stuck_count: int = 0
+	var stuck_side_flip: float = 1.0
 	if not _is_segment_blocked_by_any_wall(unit.position, flat_target):
 		_unit_nav_paths.erase(uid)
 		_unit_flank_memory.erase(uid)
 	else:
-		var ng: Variant = _get_nav_grid()
 		var resolved_via_grid: bool = false
 		if ng != null:
 			var nav_entry: Variant = _unit_nav_paths.get(uid, null)
@@ -1962,6 +1985,8 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 				wp_index = int(ne.get("wp_index", 0))
 				repath_timer = float(ne.get("repath_timer", 0.0)) - delta
 				stuck_timer = float(ne.get("stuck_timer", 0.0)) + delta
+				stuck_count = int(ne.get("stuck_count", 0))
+				stuck_side_flip = float(ne.get("side_flip", 1.0))
 				last_check_pos = ne.get("last_check_pos", unit.position)
 				prev_goal = ne.get("goal", prev_goal)
 				needs_repath = false
@@ -1970,6 +1995,10 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 					var moved_xz: float = Vector2(unit.position.x - last_check_pos.x, unit.position.z - last_check_pos.z).length()
 					if moved_xz < 0.20:
 						needs_repath = true
+						stuck_count += 1
+						stuck_side_flip = -stuck_side_flip
+					else:
+						stuck_count = 0
 					stuck_timer = 0.0
 					last_check_pos = unit.position
 
@@ -2006,6 +2035,8 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 				"wp_index": wp_index,
 				"repath_timer": repath_timer,
 				"stuck_timer": stuck_timer,
+				"stuck_count": stuck_count,
+				"side_flip": stuck_side_flip,
 				"last_check_pos": last_check_pos,
 				"goal": flat_target,
 			}
@@ -2013,11 +2044,13 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 				steer_target = waypoints[wp_index]
 				_unit_flank_memory.erase(uid)
 				resolved_via_grid = true
+				is_detouring = true
 
 		if not resolved_via_grid:
 			var blocker = _find_movement_blocker_along_segment(unit.position, flat_target)
 			if blocker != null and is_instance_valid(blocker):
 				steer_target = _pick_unblocked_corner(unit, blocker, flat_target)
+				is_detouring = true
 			else:
 				_unit_flank_memory.erase(uid)
 
@@ -2036,7 +2069,9 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 	var step: float = minf(dist, unit.speed * speed_mult * delta)
 	var dir: Vector3 = to_steer / dist
 	var mem: Variant = _unit_flank_memory.get(uid, null)
-	var side_sign: float = float((mem as Dictionary).get("side", 1.0)) if (mem is Dictionary) else (1.0 if (abs(uid) % 2 == 0) else -1.0)
+	var base_side: float = float((mem as Dictionary).get("side", 1.0)) if (mem is Dictionary) else (1.0 if (abs(uid) % 2 == 0) else -1.0)
+	var side_sign: float = base_side * stuck_side_flip
+	var peer_sep: float = 0.72 if (is_detouring or stuck_count > 0) else 1.05
 
 	var test_angles: Array[float] = [
 		0.0,
@@ -2053,7 +2088,7 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 		var step_clear: bool = not _is_point_blocked_by_any_wall(cand, 0.36)
 		if step_clear and step > 0.45:
 			step_clear = not _is_segment_blocked_by_any_wall(unit.position, cand)
-		if step_clear and not _is_step_blocked_by_peer(unit, cand, 1.05):
+		if step_clear and not _is_step_blocked_by_peer(unit, cand, peer_sep):
 			unit.position = cand
 			moved = true
 			break
@@ -2179,6 +2214,81 @@ func _find_safe_event_spawn_pos(desired_pos: Vector3) -> Vector3:
 			var wp: Vector3 = encounter_zone_manager.nav_grid.cell_to_world(safe_cell)
 			return Vector3(wp.x, 0.0, wp.z)
 	return desired_pos
+
+func _resolve_enemy_spawn_pos(
+	spawn_index: int,
+	enemy_spawns: Array[Vector3],
+	sector_origin: Vector3,
+	sector_dims: Vector2,
+	used_positions: Array[Vector3]
+) -> Vector3:
+	if spawn_index >= 0 and spawn_index < enemy_spawns.size():
+		return enemy_spawns[spawn_index]
+
+	var margin: float = 3.0
+	var min_x: float = sector_origin.x - maxf(4.0, sector_dims.x * 0.5 - margin)
+	var max_x: float = sector_origin.x + maxf(4.0, sector_dims.x * 0.5 - margin)
+	var min_z: float = sector_origin.z - maxf(4.0, sector_dims.y * 0.5 - margin)
+	var max_z: float = sector_origin.z + maxf(4.0, sector_dims.y * 0.5 - margin)
+
+	var candidates: Array[Vector3] = []
+	var base_pos: Vector3 = sector_origin + Vector3(0.0, 0.0, -8.0)
+	if not enemy_spawns.is_empty():
+		var overflow_idx: int = maxi(0, spawn_index - enemy_spawns.size())
+		base_pos = enemy_spawns[overflow_idx % enemy_spawns.size()]
+		var offsets: Array[Vector3] = [
+			Vector3(-2.6, 0.0, 2.4),
+			Vector3(2.6, 0.0, 2.4),
+			Vector3(0.0, 0.0, 3.4),
+			Vector3(-3.2, 0.0, -2.0),
+			Vector3(3.2, 0.0, -2.0),
+			Vector3(-3.0, 0.0, 0.0),
+			Vector3(3.0, 0.0, 0.0),
+			Vector3(0.0, 0.0, -3.2),
+		]
+		var rot_start: int = overflow_idx % offsets.size()
+		for k in range(offsets.size()):
+			candidates.append(base_pos + offsets[(rot_start + k) % offsets.size()])
+	else:
+		candidates.append(sector_origin + Vector3(float((spawn_index % 5) - 2) * 3.5, 0.0, -7.5 - float(spawn_index / 5) * 3.2))
+		for dx: float in [-4.0, 4.0, -8.0, 8.0, 0.0]:
+			candidates.append(sector_origin + Vector3(dx, 0.0, -10.5))
+
+	var first_walkable: Vector3 = Vector3.INF
+	for raw_cand in candidates:
+		var clamped := Vector3(
+			clampf(raw_cand.x, min_x, max_x),
+			0.0,
+			clampf(raw_cand.z, min_z, max_z)
+		)
+		var snapped: Vector3 = _find_safe_event_spawn_pos(clamped)
+		if snapped.x < min_x - 1.0 or snapped.x > max_x + 1.0 or snapped.z < min_z - 1.0 or snapped.z > max_z + 1.0:
+			continue
+		if _is_point_blocked_by_any_wall(snapped, 0.36):
+			continue
+		if first_walkable == Vector3.INF:
+			first_walkable = snapped
+		var overlaps: bool = false
+		var snapped_xz := Vector2(snapped.x, snapped.z)
+		for used in used_positions:
+			if snapped_xz.distance_to(Vector2(used.x, used.z)) < 1.4:
+				overlaps = true
+				break
+		if not overlaps:
+			snapped.y = float(_get_terrain_mods(snapped).get("elevation_offset", 0.0))
+			return snapped
+
+	var fallback: Vector3
+	if first_walkable != Vector3.INF:
+		fallback = first_walkable
+	else:
+		fallback = Vector3(
+			clampf(base_pos.x, min_x, max_x),
+			0.0,
+			clampf(base_pos.z, min_z, max_z)
+		)
+	fallback.y = float(_get_terrain_mods(fallback).get("elevation_offset", 0.0))
+	return fallback
 
 func _clear_artillery_strikes() -> void:
 	for entry in _active_artillery_strikes:

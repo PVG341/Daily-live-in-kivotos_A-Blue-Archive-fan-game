@@ -533,12 +533,99 @@ func _run_tests() -> void:
 	check(striker2.position.z < -11.0, "striker2 inside UrbanHouseWest must exit South and wrap North (z < -11), got %.2f" % striker2.position.z)
 	check(striker3.position.z < 1.0, "striker3 inside UrbanHouseEast must exit West and wrap North (z < 1), got %.2f" % striker3.position.z)
 
+	# 4h. HighGround Parapet Routing, Uniform Squad Advance Rally & Boss AoE Priority
+	var saved_room_elapsed: float = arena.room_elapsed_time
+	var saved_event_timer: float = arena._event_check_timer
+	arena.room_elapsed_time = 0.0
+	arena._event_check_timer = 0.0
+	arena._clear_all_directives()
+	arena._invalidate_nav_paths()
+	for su in arena.squad_units:
+		su.current_hp = su.max_hp
+		su.set_hold_fire(true)
+		su.clear_player_order()
+	for eu_tmp in arena.enemy_units:
+		if eu_tmp.is_alive:
+			eu_tmp.position = Vector3(-25.0, 0.0, -24.0)
+
+	# HighGroundPlayer ASSAULT zone north of intact Parapet (z=11.2) -> must route around Parapet without clipping
+	var intact_hg_parapets: int = 0
+	for w_hg in arena.current_room_info.get_wall_obstacles():
+		if w_hg != null and is_instance_valid(w_hg) and not w_hg.is_destroyed:
+			var wc_hg: Vector3 = w_hg.get_world_center()
+			if wc_hg.x < -12.0 and wc_hg.z > 9.0 and wc_hg.z < 13.0:
+				intact_hg_parapets += 1
+	check(intact_hg_parapets >= 3, "HighGroundPlayer Parapet must have 3 intact wall segments before routing test, got %d" % intact_hg_parapets)
+	for idx_hg in range(arena.squad_units.size()):
+		arena.squad_units[idx_hg].position = Vector3(-20.5 + float(idx_hg) * 1.6, 0.0, 9.0)
+	arena.commander_system.create_zone_for_units("ASSAULT", Vector3(-18.0, 0.0, 14.0), 5.0, [])
+	var hg_wall_clip: bool = false
+	var reached_hg_ids: Dictionary = {}
+	for _hg_tick in range(80):
+		arena.step_combat(0.1)
+		for su in arena.squad_units:
+			if arena._find_wall_blocking_point(su.position, 0.20) != null:
+				hg_wall_clip = true
+			if su.position.z > 11.8 and su.position.y > 0.5:
+				reached_hg_ids[su.get_instance_id()] = true
+		if reached_hg_ids.size() >= arena.squad_units.size():
+			break
+	check(not hg_wall_clip, "Strikers routing around HighGroundPlayer Parapet (ASSAULT) must never clip walls")
+	check(reached_hg_ids.size() >= 3, "At least 3 Strikers must route around Parapet onto HighGroundPlayer, got %d" % reached_hg_ids.size())
+
+	# HighGroundPlayer right-click ADVANCE_ENGAGE -> walkable anchors avoid Parapet and all 4 Strikers climb onto platform
+	arena.commander_system.clear_directives()
+	arena._invalidate_nav_paths()
+	arena.room_elapsed_time = 0.0
+	arena._event_check_timer = 0.0
+	for idx_hg2 in range(arena.squad_units.size()):
+		arena.squad_units[idx_hg2].position = Vector3(-20.5 + float(idx_hg2) * 1.6, 0.0, 9.0)
+	arena.commander_system.set_advance_target_for_units(Vector3(-18.0, 0.0, 9.0), Vector3(-18.0, 0.0, 13.0), [])
+	var hg_adv_clip: bool = false
+	var reached_hg_adv_ids: Dictionary = {}
+	for _hg_adv_tick in range(90):
+		arena.step_combat(0.1)
+		for su in arena.squad_units:
+			if arena._find_wall_blocking_point(su.position, 0.20) != null:
+				hg_adv_clip = true
+			if su.position.z > 11.5 and su.position.y > 0.5:
+				reached_hg_adv_ids[su.get_instance_id()] = true
+		if arena.commander_system.unit_advance_map.is_empty():
+			break
+	check(not hg_adv_clip, "Strikers advancing onto HighGroundPlayer via ADVANCE_ENGAGE must never clip Parapet")
+	check(arena.commander_system.unit_advance_map.is_empty(), "All 4 Strikers advancing onto HighGroundPlayer must finish ADVANCE_ENGAGE cleanly without freezing behind Parapet")
+	var dbg_pos_parts: PackedStringArray = []
+	for su in arena.squad_units:
+		dbg_pos_parts.append("%s@%s" % [su.name, str(su.position.snapped(Vector3(0.01, 0.01, 0.01)))])
+	check(reached_hg_adv_ids.size() >= 4, "All 4 Strikers advancing onto HighGroundPlayer must climb onto platform, got %d (%s)" % [reached_hg_adv_ids.size(), ", ".join(dbg_pos_parts)])
+
+	# Uniform squad rally: early arrivers wait until lagging 4th Striker arrives, then all clear together
+	arena.commander_system.clear_directives()
+	arena._invalidate_nav_paths()
+	arena.room_elapsed_time = 0.0
+	arena._event_check_timer = 0.0
+	striker0.position = Vector3(-1.5, 0.0, 13.0)
+	striker1.position = Vector3(0.0, 0.0, 13.0)
+	striker2.position = Vector3(1.5, 0.0, 13.0)
+	striker3.position = Vector3(0.0, 0.0, 22.0)
+	arena.commander_system.set_advance_target_for_units(Vector3(0.0, 0.0, 15.0), Vector3(0.0, 0.0, 10.0), [])
+	for _mid_tick in range(10):
+		arena.step_combat(0.1)
+	check(arena.commander_system.unit_advance_map.size() == 4, "Early arrivers must hold uniform ADVANCE_ENGAGE while 4th Striker is still marching (remaining=%d)" % arena.commander_system.unit_advance_map.size())
+	for _fin_tick in range(40):
+		arena.step_combat(0.1)
+		if arena.commander_system.unit_advance_map.is_empty():
+			break
+	check(arena.commander_system.unit_advance_map.is_empty() and not arena.commander_system.has_advance_vector, "All 4 Strikers must synchronize and clear ADVANCE_ENGAGE uniformly when last Striker reaches rally")
+
+	arena.room_elapsed_time = saved_room_elapsed
+	arena._event_check_timer = saved_event_timer
+	arena._clear_all_directives()
+	arena._invalidate_nav_paths()
 	for su in arena.squad_units:
 		su.current_hp = su.max_hp
 		su.set_hold_fire(false)
 		su.clear_player_order()
-	arena._clear_all_directives()
-	arena._invalidate_nav_paths()
 
 	# 5. Phase D & Progression — Defeating all enemies unlocks SectorGate_0 -> opens RoguelikeCardDraft -> select_draft_card advances seamlessly without teleporting squad
 	check(arena.encounter_zone_manager != null and arena.encounter_zone_manager.active_sectors.size() == 4, "Seamless battlefield must stitch all 4 encounter zone sectors simultaneously")
@@ -675,6 +762,22 @@ func _run_tests() -> void:
 		evade_striker, arena.squad_units, arena.enemy_units, arena.cover_points, arena.active_aoes, arena.commander_system, arena.current_room_info, 1
 	)
 	check(str(evade_eval.get("action", "")) == "EVADE_AOE", "UtilityAI must evaluate EVADE_AOE when unit stands inside TelegraphedAoE radius")
+	var esc_target: Vector3 = evade_eval.get("target_pos", evade_striker.position)
+	check(esc_target.z <= evade_striker.position.z + 0.5, "Autonomous EVADE_AOE must favor forward/lateral dodge toward Boss rather than retreating south (esc_z=%.2f vs unit_z=%.2f)" % [esc_target.z, evade_striker.position.z])
+
+	# Commander directives (ADVANCE_ENGAGE & ASSAULT zone) must outrank EVADE_AOE
+	arena.commander_system.set_advance_target_for_units(evade_striker.position, spawned_boss.position, [evade_striker.unit_data.id])
+	var adv_over_aoe: Dictionary = arena.utility_ai.evaluate_unit_utility(
+		evade_striker, arena.squad_units, arena.enemy_units, arena.cover_points, arena.active_aoes, arena.commander_system, arena.current_room_info, 1
+	)
+	check(str(adv_over_aoe.get("action", "")) == "ADVANCE_ENGAGE", "Commander ADVANCE_ENGAGE must outrank EVADE_AOE inside Boss AoE, got %s" % str(adv_over_aoe.get("action", "")))
+	arena.commander_system.create_zone_for_units("ASSAULT", spawned_boss.position, 5.0, [evade_striker.unit_data.id])
+	var zone_over_aoe: Dictionary = arena.utility_ai.evaluate_unit_utility(
+		evade_striker, arena.squad_units, arena.enemy_units, arena.cover_points, arena.active_aoes, arena.commander_system, arena.current_room_info, 1
+	)
+	check(str(zone_over_aoe.get("action", "")) == "ADVANCE_TO_ZONE", "Commander ASSAULT zone must outrank EVADE_AOE inside Boss AoE, got %s" % str(zone_over_aoe.get("action", "")))
+	arena.commander_system.clear_directives()
+
 	var evade_start_pos: Vector3 = evade_striker.position
 
 	# Step past warn_duration so AoE detonates on held striker, while evade_striker dodges away

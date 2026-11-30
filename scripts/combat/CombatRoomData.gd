@@ -347,7 +347,7 @@ func find_movement_blocker_along_segment(from_pos: Vector3, to_pos: Vector3, pad
 		for wall in sector.get_wall_obstacles():
 			if wall == null or not is_instance_valid(wall) or wall.is_destroyed:
 				continue
-			var res: Dictionary = wall.intersects_segment(from_pos, to_pos, padding)
+			var res: Dictionary = wall.intersects_segment_xz(from_pos, to_pos, padding) if wall.has_method(&"intersects_segment_xz") else wall.intersects_segment(from_pos, to_pos, padding)
 			if bool(res.get("hit", false)):
 				var t_val: float = float(res.get("t", 1.0))
 				if t_val < best_t:

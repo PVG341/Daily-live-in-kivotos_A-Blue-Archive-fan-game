@@ -280,6 +280,26 @@ func clear_advance_target_for_unit(student_id: String) -> void:
 		advance_target = Vector3.ZERO
 	directive_changed.emit(get_directive_summary())
 
+## Clears all units whose active advance destination matches dest within tolerance (synchronized squad rally).
+func clear_advance_group_for_target(dest: Vector3, tolerance: float = 0.65) -> void:
+	var dest_xz := Vector2(dest.x, dest.z)
+	var to_clear: Array[String] = []
+	for uid_key in unit_advance_map.keys():
+		var val: Variant = unit_advance_map[uid_key]
+		if val is Vector3:
+			var v := val as Vector3
+			if Vector2(v.x, v.z).distance_to(dest_xz) <= tolerance:
+				to_clear.append(str(uid_key))
+	if to_clear.is_empty():
+		return
+	for uid: String in to_clear:
+		unit_advance_map.erase(uid)
+	if unit_advance_map.is_empty():
+		has_advance_vector = false
+		advance_origin = Vector3.ZERO
+		advance_target = Vector3.ZERO
+	directive_changed.emit(get_directive_summary())
+
 ## Sets a directional advance vector for the full squad WITHOUT implicitly spawning a tactical zone.
 func set_advance_vector(from_pos: Vector3, to_pos: Vector3) -> void:
 	set_advance_target_for_units(from_pos, to_pos, [])

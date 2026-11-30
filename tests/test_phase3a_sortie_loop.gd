@@ -17,17 +17,20 @@ func check(cond: bool, msg: String) -> bool:
 
 func _process(_delta: float) -> bool:
 	if _ran:
-		return true
+		return false
 	_ran = true
-	_run_tests()
+	_run_all()
+	return false
+
+func _run_all() -> void:
+	await _run_tests()
 
 	if _failed or not _completed:
 		quit(1)
-		return true
+		return
 
 	print("PASS: test_phase3a_sortie_loop")
 	quit(0)
-	return true
 
 func _run_tests() -> void:
 	var dcm: Node = root.get_node_or_null("DayCycleManager")
@@ -62,6 +65,46 @@ func _run_tests() -> void:
 		check(building.mission_terminal.get_interaction_type() == "MISSION_TERMINAL", "MissionTerminal interaction type must be MISSION_TERMINAL")
 		building.mission_terminal.interact()
 		check(building.phone_os != null and building.phone_os.is_open == true and building.phone_os.active_tab == "MISSIONS", "Activating MissionTerminal must open PhoneOS to MISSIONS tab")
+		if building.phone_os != null and building.phone_os.is_open:
+			building.phone_os.toggle()
+
+	# 1b. Seated Sensei on office chair can interact with MissionTerminal without standing up, and stand up when looking away
+	var office_chair := building.find_child("Chair", true, false) as SittableChair
+	var coffee_item := building.find_child("CoffeeItem", true, false) as Node3D
+	check(office_chair != null and building.sensei != null, "schale_building must contain office Chair and SenseiController")
+	if office_chair != null and building.sensei != null and building.mission_terminal != null:
+		if coffee_item != null:
+			var sep_x: float = absf(building.mission_terminal.global_position.x - coffee_item.global_position.x)
+			check(sep_x >= 0.7, "MissionTerminal must not overlap CoffeeItem hitbox on SenseiDesk (sep_x=%.2f)" % sep_x)
+		building.sensei.sit_on_chair(office_chair)
+		check(building.sensei.is_sitting == true, "Sensei must enter sitting state on office Chair")
+		check(
+			building.sensei.interact_raycast != null and building.sensei.interact_raycast.target_position.is_equal_approx(Vector3(0.0, 0.0, -building.sensei.seated_interact_distance)),
+			"Sitting on chair must extend InteractRayCast to seated_interact_distance"
+		)
+		building.sensei.rotation = Vector3.ZERO
+		if building.sensei.head_pivot != null:
+			building.sensei.head_pivot.look_at(building.mission_terminal.global_position, Vector3.UP)
+		await physics_frame
+		await physics_frame
+		var seated_interacted: Object = building.sensei.try_interact()
+		check(seated_interacted == building.mission_terminal, "Seated try_interact() while looking at MissionTerminal must interact with MissionTerminal")
+		check(building.sensei.is_sitting == true, "Interacting with MissionTerminal while seated must keep Sensei seated")
+		check(building.phone_os != null and building.phone_os.is_open == true and building.phone_os.active_tab == "MISSIONS", "Seated MissionTerminal interaction must open PhoneOS MISSIONS tab")
+		if building.phone_os != null and building.phone_os.is_open:
+			building.phone_os.toggle()
+		# Turn away 180 deg from desk -> [E] must now stand up cleanly and restore raycast distance
+		building.sensei.rotation = Vector3(0.0, PI, 0.0)
+		if building.sensei.head_pivot != null:
+			building.sensei.head_pivot.rotation = Vector3.ZERO
+		await physics_frame
+		var stood_target: Object = building.sensei.try_interact()
+		check(stood_target == office_chair and building.sensei.is_sitting == false, "Seated try_interact() when looking away from interactables must stand up")
+		check(
+			building.sensei.interact_raycast != null and building.sensei.interact_raycast.target_position.is_equal_approx(Vector3(0.0, 0.0, -building.sensei.interact_distance)),
+			"Standing up must restore InteractRayCast length to interact_distance"
+		)
+
 	root.remove_child(building)
 	building.free()
 
@@ -278,6 +321,45 @@ func _run_tests() -> void:
 		check(inv_items != null and inv_items.text.contains("boss_core_fragment"), "PhoneOS INVENTORY items must list looted boss_core_fragment")
 		root.remove_child(phone)
 		phone.free()
+
+	# 7. Multi-sector enemy spawn containment for Quét sạch Kivotos (diff=2) & Tổng lực Abyss (diff=3)
+	for diff_val: int in [2, 3]:
+		var multi_cfg: Dictionary = {
+			"mission_id": "kivotos_sweep_hard" if diff_val == 2 else "abyss_assault_extreme",
+			"mission_title": "Quét sạch Kivotos" if diff_val == 2 else "Tổng lực Abyss",
+			"mode": "DUNGEON",
+			"difficulty": diff_val,
+			"ap_cost": 30 if diff_val == 2 else 40,
+			"room_count": 4,
+			"reward_credits": 2200,
+			"challenge_modifiers": ["NO_REST_ROOMS"],
+			"striker_ids": ["hoshino", "shiroko", "serika", "hanae"],
+			"special_ids": ["hibiki", "serina"],
+			"launched_from_hub": false,
+		}
+		ztm.set_pending_combat_config(multi_cfg)
+		var multi_arena := arena_packed.instantiate()
+		root.add_child(multi_arena)
+		var total_rooms: int = multi_arena.room_manager.layout.size()
+		check(total_rooms == 4, "Difficulty %d sortie must build 4 sectors" % diff_val)
+		for r_idx in range(total_rooms):
+			check(multi_arena.room_manager.get_current_room_index() == r_idx, "Difficulty %d must load room %d" % [diff_val, r_idx])
+			check(multi_arena.enemy_units.size() > 0, "Difficulty %d room %d must spawn enemies" % [diff_val, r_idx])
+			for eu in multi_arena.enemy_units:
+				var actual_sector: int = multi_arena.encounter_zone_manager.get_sector_index_at_position(eu.position)
+				check(
+					actual_sector == r_idx,
+					"Diff %d room %d enemy %s spawned in wrong sector %d at %s" % [diff_val, r_idx, eu.name, actual_sector, str(eu.position)]
+				)
+				check(
+					not multi_arena._is_point_blocked_by_any_wall(eu.position, 0.30),
+					"Diff %d room %d enemy %s spawned blocked by wall at %s" % [diff_val, r_idx, eu.name, str(eu.position)]
+				)
+			if r_idx < total_rooms - 1:
+				multi_arena.room_manager.mark_current_room_cleared()
+				multi_arena.room_manager.advance_to_next_room()
+		root.remove_child(multi_arena)
+		multi_arena.free()
 
 	# Restore autoload singletons & verify 0 orphan nodes
 	mod_loader.loaded_students.erase("mod_arona_striker")

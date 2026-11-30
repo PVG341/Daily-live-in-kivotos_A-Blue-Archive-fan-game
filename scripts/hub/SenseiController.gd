@@ -20,6 +20,7 @@ const DEFAULT_INPUT_BINDINGS := {
 @export var jump_velocity: float = 4.5
 @export var mouse_sensitivity: float = 0.002
 @export var interact_distance: float = 2.0
+@export var seated_interact_distance: float = 3.0
 
 var camera_state: CameraModeState
 var interact_raycast: RayCast3D
@@ -66,13 +67,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"toggle_camera"):
 		toggle_camera_mode()
 	elif event.is_action_pressed(&"interact"):
-		try_interact()
+		if DisplayServer.get_name() == "headless" or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			try_interact()
 
 func _physics_process(delta: float) -> void:
 	if is_sitting:
 		if active_chair == null or not is_instance_valid(active_chair):
 			stand_up()
-		elif Input.is_action_just_pressed(&"jump"):
+		elif Input.is_action_just_pressed(&"jump") and (DisplayServer.get_name() == "headless" or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 			stand_up()
 		else:
 			if is_inside_tree():
@@ -121,22 +123,32 @@ func compute_desired_horizontal_velocity(
 	var speed := sprint_speed if is_sprinting else walk_speed
 	return raw_dir.normalized() * speed
 
-func get_focused_interactable() -> Object:
+func get_focused_interactable(exclude_target: Object = null, require_forward_cone: bool = false) -> Object:
 	_cache_nodes()
 	if interact_raycast != null:
 		if interact_raycast.is_inside_tree():
 			interact_raycast.force_raycast_update()
 		if interact_raycast.is_colliding():
 			var collider := interact_raycast.get_collider()
-			if collider != null and collider.has_method(&"interact"):
+			if collider != null and collider != exclude_target and collider.has_method(&"interact"):
 				return collider
 
 	if proximity_area != null and proximity_area.is_inside_tree():
 		var origin: Vector3 = global_position if is_inside_tree() else position
+		var look_basis: Basis = head_pivot.global_transform.basis if (head_pivot != null and head_pivot.is_inside_tree()) else (global_transform.basis if is_inside_tree() else transform.basis)
+		var fwd_xz := Vector2(-look_basis.z.x, -look_basis.z.z)
+		if fwd_xz.length_squared() > 0.0001:
+			fwd_xz = fwd_xz.normalized()
+		else:
+			fwd_xz = Vector2(0.0, -1.0)
 		var closest_area: Area3D = null
 		var closest_dist_sq: float = INF
 		for area in proximity_area.get_overlapping_areas():
-			if area != null and is_instance_valid(area) and area.has_method(&"interact"):
+			if area != null and is_instance_valid(area) and area != exclude_target and area.has_method(&"interact"):
+				if require_forward_cone:
+					var to_area_xz := Vector2(area.global_position.x - origin.x, area.global_position.z - origin.z)
+					if to_area_xz.length_squared() > 0.0001 and fwd_xz.dot(to_area_xz.normalized()) < 0.55:
+						continue
 				var dist_sq: float = origin.distance_squared_to(area.global_position)
 				if dist_sq < closest_dist_sq:
 					closest_dist_sq = dist_sq
@@ -146,9 +158,15 @@ func get_focused_interactable() -> Object:
 
 	return null
 
+func _get_seated_interactable() -> Object:
+	if not is_sitting:
+		return null
+	return get_focused_interactable(active_chair, true)
+
 func sit_on_chair(chair: SittableChair) -> void:
 	if chair == null or not is_instance_valid(chair):
 		return
+	_cache_nodes()
 	_pre_sit_position = global_position if is_inside_tree() else position
 	if not chair.is_occupied:
 		chair.interact()
@@ -160,10 +178,20 @@ func sit_on_chair(chair: SittableChair) -> void:
 		global_position = seat_pos
 	else:
 		position = seat_pos
+	if interact_raycast != null:
+		interact_raycast.target_position = Vector3(0.0, 0.0, -seated_interact_distance)
+		if chair is CollisionObject3D:
+			interact_raycast.add_exception(chair)
+	_update_interactable_focus()
 
 func stand_up() -> void:
 	if not is_sitting:
 		return
+	_cache_nodes()
+	if interact_raycast != null:
+		interact_raycast.target_position = Vector3(0.0, 0.0, -interact_distance)
+		if active_chair != null and is_instance_valid(active_chair) and active_chair is CollisionObject3D:
+			interact_raycast.remove_exception(active_chair)
 	if active_chair != null and is_instance_valid(active_chair) and active_chair.is_occupied:
 		active_chair.interact()
 	if is_inside_tree():
@@ -173,9 +201,15 @@ func stand_up() -> void:
 	is_sitting = false
 	active_chair = null
 	velocity = Vector3.ZERO
+	_update_interactable_focus()
 
 func try_interact() -> Object:
 	if is_sitting:
+		var seated_target := _get_seated_interactable()
+		if seated_target != null and is_instance_valid(seated_target) and not (seated_target is SittableChair):
+			seated_target.interact()
+			_update_interactable_focus()
+			return seated_target
 		var chair := active_chair
 		stand_up()
 		_update_interactable_focus()
@@ -195,8 +229,15 @@ func _update_interactable_focus() -> void:
 	var target: Object = null
 	var prompt: String = ""
 	if is_sitting:
-		target = active_chair
-		prompt = "[E] Stand up"
+		var seated_target := _get_seated_interactable()
+		if seated_target != null and is_instance_valid(seated_target) and not (seated_target is SittableChair):
+			target = seated_target
+			var raw_seated: Variant = seated_target.get(&"interaction_prompt")
+			var base_prompt: String = str(raw_seated) if raw_seated != null and not str(raw_seated).is_empty() else "[E] Interact"
+			prompt = "%s | [Space] Đứng dậy" % base_prompt
+		else:
+			target = active_chair
+			prompt = "[E] / [Space] Stand up"
 	else:
 		target = get_focused_interactable()
 		if target != null and is_instance_valid(target):

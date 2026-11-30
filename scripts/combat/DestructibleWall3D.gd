@@ -220,6 +220,53 @@ func intersects_segment(from_pos: Vector3, to_pos: Vector3, padding: float = 0.0
 		"wall": self,
 	}
 
+## Tests 2D XZ segment [from_pos, to_pos] against this wall's XZ footprint plus padding (ignoring Y elevation).
+func intersects_segment_xz(from_pos: Vector3, to_pos: Vector3, padding: float = 0.32) -> Dictionary:
+	if is_destroyed:
+		return _NO_HIT
+	_refresh_xform_cache()
+	var pad_x: float = _cached_half_x + padding
+	if maxf(from_pos.x, to_pos.x) < _cached_center.x - pad_x or minf(from_pos.x, to_pos.x) > _cached_center.x + pad_x:
+		return _NO_HIT
+	var pad_z: float = _cached_half_z + padding
+	if maxf(from_pos.z, to_pos.z) < _cached_center.z - pad_z or minf(from_pos.z, to_pos.z) > _cached_center.z + pad_z:
+		return _NO_HIT
+
+	var p0: Vector3 = _cached_inv_xform * from_pos
+	var p1: Vector3 = _cached_inv_xform * to_pos
+	var dir: Vector3 = p1 - p0
+	var half_x: float = wall_size.x * 0.5 + padding
+	var half_z: float = wall_size.z * 0.5 + padding
+
+	var t_min: float = 0.0
+	var t_max: float = 1.0
+	for axis in [0, 2]:
+		var d: float = dir[axis]
+		var o: float = p0[axis]
+		var b: float = half_x if axis == 0 else half_z
+		if absf(d) < 0.00001:
+			if o < -b or o > b:
+				return _NO_HIT
+		else:
+			var t1: float = (-b - o) / d
+			var t2: float = (b - o) / d
+			if t1 > t2:
+				var tmp: float = t1
+				t1 = t2
+				t2 = tmp
+			t_min = maxf(t_min, t1)
+			t_max = minf(t_max, t2)
+			if t_min > t_max:
+				return _NO_HIT
+
+	var local_hit: Vector3 = p0 + dir * t_min
+	return {
+		"hit": true,
+		"t": t_min,
+		"point": _cached_xform * local_hit,
+		"wall": self,
+	}
+
 ## Returns true when world_pos lies inside this unbroken wall's XZ footprint plus padding.
 func intersects_point_xz(world_pos: Vector3, padding: float = 0.35) -> bool:
 	if is_destroyed:
@@ -230,8 +277,7 @@ func intersects_point_xz(world_pos: Vector3, padding: float = 0.35) -> bool:
 	var local_pt: Vector3 = _cached_inv_xform * world_pos
 	var half_x: float = wall_size.x * 0.5 + padding
 	var half_z: float = wall_size.z * 0.5 + padding
-	var half_y: float = wall_size.y * 0.5 + 1.0
-	return absf(local_pt.x) <= half_x and absf(local_pt.z) <= half_z and absf(local_pt.y) <= half_y
+	return absf(local_pt.x) <= half_x and absf(local_pt.z) <= half_z
 
 ## Returns a world-space XZ push-out vector if world_pos overlaps this unbroken wall plus padding.
 func get_push_out_offset(world_pos: Vector3, padding: float = 0.42) -> Vector3:
