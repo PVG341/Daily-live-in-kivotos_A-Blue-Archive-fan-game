@@ -275,6 +275,75 @@ Trước khi chuyển sang Phase 5, toàn bộ 60 scripts GDScript và 22 bộ t
   * **Ưu tiên Chỉ thị hơn né AoE Boss & né tiến/ngang (`EVADE_AOE`):** Hạ điểm `EVADE_AOE` xuống `66.0` (dưới toàn bộ chỉ thị Chỉ huy `68.3–82+`, trên hành vi tự trị `<= 62.0`, nâng `HOLD_DEFENSE_ZONE` lên `72.0 * compliance_mult`), đồng thời chọn hướng thoát tiến/ngang không kẹt tường về phía Boss qua `_compute_aoe_escape_pos()` thay vì chỉ chạy lùi tạo vòng lặp tiến–lùi.
 * **Kiểm thử Xác minh:** Mở rộng `# 4h.` và `# 6.` trong `tests/test_combat_arena_flow.gd` + `# 1b.` / `# 7.` trong `tests/test_phase3a_sortie_loop.gd`; toàn bộ **26/26 bộ test headless pass** và cả 2 bài smoke-test scene đều sạch `SCRIPT ERROR`.
 
+---
+
+## 15. Giai đoạn 3B — Học sinh Ghé thăm Văn phòng, Thân mật Cận cảnh & Vòng lặp Bond/Dining Hub $\leftrightarrow$ Combat
+
+* **Danh mục Học sinh, NPC 3D & Spawn Luân phiên (`StudentCatalogService.gd`, `HubStudentNPC.gd`, `HubSceneController.gd`, `VisitorSpawner.gd`):**
+  * `StudentCatalogService` hợp nhất hồ sơ 6 học sinh mặc định (`hoshino`, `shiroko`, `serika`, `hanae`, `hibiki`, `serina`), bảng skin (`default`, `casual`, `tactical`), hội thoại theo buổi/mức Bond, chuỗi Bond Quest mốc Lv.5/10/15/20 kèm thẻ Roguelike ngang, và bảng Quà/Món ăn kèm hệ số Dining Buff (`ModLoader` tự động sinh fallback profile/model cho học viên mod).
+  * `HubStudentNPC` kế thừa `InteractableBase`, dựng model anime/halo/bảng tên `Label3D` (hoặc load custom `.glb`) với chuyển màu skin trực tiếp.
+  * `HubSceneController` tự động dựng `StudentInteractionOverlay` và gọi `VisitorSpawner` spawn học sinh luân phiên theo `DayCycleManager.current_day` + `SettingsManager.max_active_students` tại `schale_building.tscn` & `schale_office.tscn` (không đè `Chair` / `MissionTerminal`), tự đồng bộ khi đổi Settings hoặc qua ngày mới và trao thưởng Overflow Gift đúng 1 lần/ngày (`claimed_overflow_gift_day`).
+* **Thân mật Hai Chế độ, Cận cảnh Cô lập & Khóa Điều khiển (`StudentInteractionOverlay.gd`, `SenseiController.gd`, `PhoneOSManager.gd`, `SaveManager.gd`):**
+  * **Chế độ Thẻ Tương tác (Mode A):** Trò chuyện (`+10` Bond EXP mỗi phiên), tặng quà từ `SaveManager.inventory` (nhân `1.5x` quà ưa thích), đổi Skin đồng bộ tức thì giữa 3D NPC / `SaveManager` / `PhoneOSManager`, hoàn thành Bond Quest Lv.5/10/15/20 mở khóa giới hạn cấp và thẻ Roguelike, và nút chuyển sang **MomoTalk (`CONTACTS`)**.
+  * **Chế độ Cận cảnh `SubViewport` Cô lập (Mode B):** Chỉ dựng `scenes/intimacy/intimacy_viewport.tscn` trong `SubViewport` (`own_world_3d = true`) khi vào Mode B và gọi `free()` dứt điểm khi thoát/`_exit_tree`/`NOTIFICATION_PREDELETE`; hỗ trợ kéo xoa đầu vùng trên (`+25` Bond EXP/chu kỳ), véo má cập nhật `blendshape_weights` trực quan, và mời món `FOOD` kích hoạt **Dining Buff 1 trận** (`hp_mult`, `atk_mult`, `def_mult`).
+  * `SenseiController.interaction_locked` khóa di chuyển/xoay góc nhìn trong lúc mở UI (kể cả ở chế độ headless), `PhoneOSManager` dựng live danh sách MomoTalk & Danh bạ tại tab `CONTACTS`.
+* **Vòng lặp Hub $\leftrightarrow$ Combat (`CombatArenaController.gd`):**
+  * `_spawn_persistent_strikers()` áp dụng `active_run_dining_buff` lên `max_hp`/`current_hp`/`atk`/`def`; `_finish_run()` tiêu thụ buff 1 trận (`consume_dining_buffs()`), thưởng `+15` Bond EXP cho học sinh tham chiến khi thắng trận (tôn trọng các mốc khóa Bond Quest qua `BondProgressTracker`) và hiển thị trên `ResultPanel/RewardSummaryLabel` + `SaveManager.last_combat_summary`.
+* **Kiểm thử Xác minh:** Bổ sung bộ test end-to-end `tests/test_phase3b_hub_intimacy.gd`; toàn bộ **27/27 bộ test headless pass** (`0` `SCRIPT ERROR`, `OBJECT_ORPHAN_NODE_COUNT == 0`), 3 scene smoke-test (`schale_building.tscn`, `schale_office.tscn`, `combat_arena.tscn`) chạy sạch `0` lỗi.
+
+---
+
+## 16. Giao diện `.tscn` Schale Clean-Tech, Màn hình Disclaimer, Sửa lỗi Quà/Đồ ăn/Véo má & Đường ống Chibi `.glb`
+
+* **Sửa lỗi Quà tặng, Đồ ăn, Nấu ăn & Thân mật Cận cảnh (`StudentCatalogService.gd`, `SaveManager.gd`, `CookingStation.gd`, `cooking_station.tscn`, `StudentInteractionOverlay.gd`):**
+  * Chuẩn hóa `canned_coffee` sang nhóm `"FOOD"` (cấp Dining Buff 1 trận khi dùng nhanh ở Mode A hoặc cận cảnh Mode B).
+  * Hoàn thiện giao diện chọn công thức (`parfait`, `bento`, `ramen`, `croissant`, `coffee`, `tea`) trên `cooking_station.tscn`, lưu món nấu thẳng vào `SaveManager.inventory` và khóa điều khiển Hub / đóng bằng `[Escape]` qua trạng thái `is_cooking_active`.
+  * Bổ sung Gói Khởi đầu (`grant_starter_pack_if_needed()`, chỉ cấp tự động ngoài chế độ headless) và tính năng Chế tác Quà (`craft_gift_item()` trong `SaveManager` + giao diện chế tạo trên tab `INVENTORY` của `PhoneOS`).
+  * Xóa bỏ lỗi phình ngang đầu (`_closeup_head_node.scale.x`) khi véo má ở Mode B, thay bằng nghiêng đầu đàn hồi (`_head_tilt_target_z`), hiệu ứng ửng hồng (`blush`), bóng thoại `ReactionBubbleLabel` và biểu cảm hoạt ảnh Chibi (`Formation_Pickup` / `Cafe_Reaction`).
+* **100% UI `.tscn` Phong cách Schale Clean-Tech & Màn hình Disclaimer (`SchaleUITheme.gd`, `ba_clean_theme.tres`, `ui_halftone_tech.gdshader`, `assets/ui/icons/*.svg`, `DisclaimerOverlay.gd`, `disclaimer_overlay.tscn`):**
+  * Chuyển giao diện dựng cứng sang `.tscn` chỉnh sửa trực quan trong Godot Editor: `student_interaction_overlay.tscn`, `phone_os.tscn` cùng 3 panel tách rời (`inventory_crafting_panel.tscn`, `momotalk_contacts_panel.tscn`, `mission_terminal_panel.tscn`) và 3 component prefab (`item_action_row.tscn`, `mission_card_button.tscn`, `contact_student_card.tscn`), đồng thời áp dụng `ba_clean_theme.tres` lên `hud.tscn`, `combat_hud.tscn`, `pause_menu.tscn`, `settings_menu.tscn`, `mod_manager_menu.tscn`, `roguelike_card_draft.tscn` và `cooking_station.tscn`.
+  * Thêm màn hình `DisclaimerOverlay` song ngữ Việt–Anh (tự bỏ qua khi `DisplayServer.get_name() == "headless"`, không donate/quảng cáo/logo bản quyền).
+* **Kho code sạch GitHub & Bộ nạp Chibi `.glb` tối ưu (`ModelAssetLoader.gd`, `ChibiAnimationController.gd`, `ChibiProxyFactory.gd`, `HubStudentNPC.gd`, `HubSceneController.gd`, `CombatArenaController.gd`, `.gitignore`):**
+  * Cập nhật `.gitignore` chặn `mods/`, `*.pck`, `assets/extracted/`, `assets/raw_models/`.
+  * `ModelAssetLoader` áp dụng 4 chốt tối ưu: RAM cache `PackedScene` lưu trên metadata `SceneTree.root` (`_schale_glb_packed_cache`, xử lý `scene_file_path = ""` để triệt tiêu orphan node và tự giải phóng khi thoát), pre-warm ở `HubSceneController` & `CombatArenaController.start_run()`, khóa đường dẫn dev `D:/This PC/Project/BA_model/chibi Models` chỉ chạy khi `OS.has_feature("editor") and allow_editor_dev_dir`, và ưu tiên `res://mods/ba_chibi_pack/models/` (tương thích Export `.pck`) với fallback 100% về Proxy khi thiếu `mods/`.
+  * Kết nối model Chibi `.glb` & state machine `AnimationPlayer` (`Cafe_Idle`, `Cafe_Reaction`, `Formation_Pickup`, `Normal_Idle`, `Move_Ing`, `Normal_Attack_Ing`, `Exs`, `Vital_Death`, `Victory_Start`) cho NPC Hub, `SubViewport` Mode B và Đội hình/Địch chiến đấu (giữ nguyên node `VisualRoot/FacingPivot/FrontShieldMesh` ở trạng thái `visible = false` khi có `.glb` để bảo toàn test hồi quy).
+* **Kiểm thử Xác minh:** Bổ sung `tests/test_ui_disclaimer_and_chibi.gd`; toàn bộ **28/28 bộ kiểm thử headless pass** (`0` `SCRIPT ERROR`, `0` fail, `OBJECT_ORPHAN_NODE_COUNT == 0`), cả 3 scene smoke-test (`schale_building.tscn`, `schale_office.tscn`, `combat_arena.tscn`) chạy sạch `0` lỗi, và `git status --short` không chứa bất kỳ file `mods/`, `.glb` hay `.pck` nào.
+
+---
+
+## 17. Tương tác Trực tiếp 3D World, Sửa lỗi `Object is locked`, Hồ sơ Học sinh & MomoTalk 2 Chiều
+
+* **Sửa triệt để lỗi `Object is locked and can't be freed` (`StudentInteractionOverlay.gd`, `PhoneOSManager.gd`, `StudentRosterUI.gd`):**
+  * Chuyển toàn bộ tín hiệu `pressed` của các nút sinh động trong container bị rebuild (`GiftRowBtn_*`, `FoodRowBtn_*`, `BondQuestRowBtn_*`, `CraftGiftBtn_*`, `MomoContactBtn_*`, `MomoReplyBtn_*`, `RosterStudentBtn_*`, `RosterSkinBtn_*`, `RosterQuestBtn_*`) sang kết nối **`CONNECT_DEFERRED`** để hoàn tất emit trước khi `_clear_container()` / `_clear_box()` giải phóng nút cũ (giữ `OBJECT_ORPHAN_NODE_COUNT == 0`).
+* **Tương tác Trực tiếp trong Thế giới 3D — Bỏ Cửa sổ Modal & `SubViewport` (`student_interaction_overlay.tscn`, `StudentInteractionOverlay.gd`, `SenseiController.gd`, `HubStudentNPC.gd`, `HubSceneController.gd`):**
+  * Khi bấm `[E]` vào học sinh: kích hoạt `InWorldInteractionCamera` tween mượt (kèm raycast tránh xuyên tường) hướng về học sinh, học sinh quay mặt nhìn Sensei (`face_world_position()`), mở `DropdownAnchorPanel` nổi cạnh phải nhân vật với 4 lựa chọn (`Trò chuyện`, `Tương tác`, `Mở thông tin`, `Rời đi`) và `DialogueBox` neo đáy màn hình.
+  * Áp dụng soft-lock (`SenseiController.camera_look_locked = true, interaction_locked = false`) ở menu cấp 1 / Trò chuyện để giữ cơ chế đi lùi bằng `WASD` (`> 3.2m`) tự thoát; tùy chọn `Rời đi` hiển thị thoại tạm biệt trước khi tự đóng và trả camera mượt về Sensei.
+  * Nhánh `Trò chuyện` (`TalkMenuBox`) cung cấp: `Nói chuyện hằng ngày (+Bond)`, `Hỏi thăm theo buổi` (`get_time_of_day_dialogue`), `Sự kiện Bond Quest` (`BondQuestDrawer`), và `Quay lại`.
+  * Nhánh `Tương tác` (`MODE_INTERACT`) zoom camera cận cảnh trực tiếp vào nhân vật 3D (hard-lock di chuyển), hiện nút `Quay về` (`FarReturnButton`) ở góc xa trên-trái; giữ chuột trái trên `InWorldGesturePad` tự ẩn menu cạnh để kéo trực tiếp lên đầu (**Xoa đầu**) / vùng má (**Véo má** với nghiêng đầu đàn hồi bảo toàn tỉ lệ đồng đều `scale`, tuyệt đối không phình ngang), thả chuột hiện lại menu `Tặng quà` (kèm thoại riêng cho quà yêu thích) / `Mời ăn` / `Quay về`.
+* **Tách Màn hình Hồ sơ Học sinh & Nâng cấp MomoTalk 2 Chiều (`student_roster_menu.tscn`, `StudentRosterUI.gd`, `momotalk_contacts_panel.tscn`, `phone_os.tscn`, `PhoneOSManager.gd`, `StudentCatalogService.gd`, `SaveManager.gd`, `VisitorSpawner.gd`):**
+  * Tạo màn hình **Hồ sơ & Danh sách Học sinh** mở từ `Mở thông tin` (tự chọn đúng học sinh vừa nói chuyện), phím tắt `[U]`, hoặc nút `Học sinh [U]` trên Tablet OS: hiển thị chỉ số chiến đấu (`HP/ATK/DEF/Speed/Range`), EX-Skill, tiến độ Bond/Quest, quà–món yêu thích, bộ đổi Skin đồng bộ trực tiếp lên NPC 3D, và nút mở thẳng chat MomoTalk.
+  * Biến tab **MOMOTALK** trên `PhoneOS` thành ứng dụng nhắn tin 2 chiều (`ChatMessagesBox` + `ReplyOptionsBox`, chỉ báo chưa đọc `●`, thưởng Bond EXP 1 lần qua `SaveManager.momotalk_history` hỗ trợ Save/Load) kèm nút **Mời ghé Văn phòng** ưu tiên học sinh được mời xuất hiện ngay trong ngày qua `VisitorSpawner` (vẫn tôn trọng giới hạn `max_active_students`).
+* **Kiểm thử Xác minh:** Bổ sung test hồi quy nút `CONNECT_DEFERRED`, walk-away, `InWorldInteractionCamera`, `StudentRosterUI`, MomoTalk 2 chiều và Priority Invite vào `tests/test_phase3b_hub_intimacy.gd` và `tests/test_ui_disclaimer_and_chibi.gd`; toàn bộ **28/28 bộ kiểm thử headless pass** (`failed=0`, `0` `SCRIPT ERROR`, `0` `Object is locked`, `OBJECT_ORPHAN_NODE_COUNT == 0`), 3 scene smoke-test (`schale_building.tscn`, `schale_office.tscn`, `combat_arena.tscn`) đều thoát mã `0`, và `git status --short` sạch `mods/`, `.glb`, `.pck`.
+
+---
+
+## 18. Tinh chỉnh Giao diện Trực tiếp, Chống giãn `MOMOTALK`, Chuyển mượt Camera & Hiển thị 2D Editor
+
+* **Menu Tương tác Trong suốt, Hộp thoại Glass & Co giãn Khít ngăn Kéo (`scenes/ui/student_interaction_overlay.tscn`, `scripts/ui/StudentInteractionOverlay.gd`, `scripts/hub/HubStudentNPC.gd`):**
+  * Loại bỏ nền trắng đục `PanelPattern` / `DialoguePattern` trên `DropdownAnchorPanel` và `DialogueBox`; chuyển `DropdownAnchorPanel` sang `StyleBoxFlat_dropdown_transparent` (alpha `0.0`) và `DialogueBox` / `InteractProgressHud` sang `StyleBoxFlat_dialogue_glass` (`bg_color` alpha `0.38` + chữ sáng kèm viền tối `outline_size` dễ đọc trên mọi nền 3D).
+  * Tự ẩn `NameplateLabel` 3D qua `HubStudentNPC.set_nameplate_visible()` trong lúc đang nói chuyện để tránh đè chữ, tự bật lại khi đóng; mở rộng nút menu lên `288px` kèm `clip_text` / `OVERRUN_TRIM_ELLIPSIS` + tooltip.
+  * Thêm `_fit_drawer_scroll_height()` & `_resize_dropdown_snug()` tự tính đúng chiều cao các mục hiển thị (tối đa `168px`) và gọi `reset_size()`, loại bỏ hoàn toàn khoảng trống đẩy nút `Mời ăn ▾` / `← Quay về` xuống xa.
+* **Khóa Khung `PhoneOS` Chống giãn Tab `MOMOTALK` & Nút Quay về Terminal (`scenes/ui/phone_os.tscn`, `scenes/ui/panels/*.tscn`, `scripts/ui/PhoneOSManager.gd`, `scenes/ui/student_roster_menu.tscn`, `scripts/ui/StudentRosterUI.gd`):**
+  * Bật `clip_contents = true`, khóa kích thước `PhoneFrame` (`960x580`) bằng `_enforce_phone_frame_bounds()`, tắt cuộn ngang trên `MomoListScroll` / `ChatScroll` / `InventoryScroll` / `CraftScroll` / `MissionsScroll`, và bật `clip_text` / `OVERRUN_TRIM_ELLIPSIS` cho `ContactsDiningBuffBanner`, `ChatStudentTitleLabel`, `MomoContactBtn_*` và `MomoReplyBtn_*`.
+  * Bổ sung nút **`← Quay về Terminal`** (`BackToTerminalButton` + tín hiệu `terminal_return_requested`) trên `StudentRosterMenu`, tự mở lại `PhoneOS` đúng tab đã mở trước đó (`_last_phone_tab_before_roster`).
+* **Trả mượt Camera Tương tác 3D & Hiển thị Các Scene UI trong Viewport 2D (`scripts/hub/HubSceneController.gd`, `scenes/ui/*.tscn`):**
+  * Thay thế cắt camera tức thời trong `_exit_inworld_camera()` bằng nội suy cubic mượt `_step_inworld_camera_exit()` cả vị trí lẫn `fov` về camera đang hoạt động của `SenseiController` (kể cả khi bấm `Rời đi` nhờ `farewell_started` và mở khóa xoay nhìn ngay lúc chào tạm biệt), kèm tự trôi nhẹ theo bước lùi trước khi đạt `walk_away_distance`.
+  * Gỡ thuộc tính `visible = false` lưu trên node gốc của `student_interaction_overlay.tscn`, `student_roster_menu.tscn`, `phone_os.tscn`, `disclaimer_overlay.tscn` và `pause_menu.tscn` để hiển thị trực quan ngay trong giao diện 2D Editor (khi chạy game `_ready()` vẫn tự ẩn về trạng thái đóng).
+* **Kiểm thử Xác minh:** Bổ sung các assertion kiểm tra hiển thị `.tscn` 2D, độ trong suốt panel, co khít `GiftDrawer`/`FoodScroll`, khóa rộng `PhoneFrame`/`ContactsPanel`, nút `BackToTerminalButton`, ẩn/hiện `NameplateLabel`, và nội suy `_step_inworld_camera_exit()` vào `tests/test_ui_disclaimer_and_chibi.gd` và `tests/test_phase3b_hub_intimacy.gd`; toàn bộ **28/28 suite headless pass** (`0` `SCRIPT ERROR`, `0` fail, `0` `Object is locked`, `OBJECT_ORPHAN_NODE_COUNT == 0`) và cả 3 scene smoke-test thoát mã `0`.
+
+
+
+
 
 
 

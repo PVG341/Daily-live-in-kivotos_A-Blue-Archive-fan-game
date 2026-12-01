@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="1_theme"]
+
+[node name="ContactStudentCard" type="PanelContainer"]
+size_flags_horizontal = 3
+theme = ExtResource("1_theme")
+theme_type_variation = &"SchaleSubCard"
+
+[node name="CardVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="TopLabel" type="Label" parent="CardVBox"]
+layout_mode = 2
+theme_override_font_size = 15
+text = "Student Name — Bond Lv.1"
+
+[node name="MetaLabel" type="Label" parent="CardVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.30, 0.45, 1)
+theme_override_font_size = 12
+text = "Favorites & Gates"
+autowrap_mode = 3
+
+[node name="SkinsRow" type="HBoxContainer" parent="CardVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6

@@ -6,4 +6,13 @@ saves/
 .test_tmp/
 graphify-out/
 .graphify_cache/
+tools/pixelfx/records/
+tools/pixelfx/node_modules/
+
+# External resource & model packs (must stay out of GitHub repo)
+mods/
+*.pck
+assets/extracted/
+assets/raw_models/
+
 

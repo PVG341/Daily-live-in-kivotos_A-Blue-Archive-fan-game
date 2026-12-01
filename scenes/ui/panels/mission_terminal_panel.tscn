@@ -1,0 +1,107 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="1_theme"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_sortie.svg" id="2_sortie"]
+
+[node name="MissionsPanel" type="PanelContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+theme = ExtResource("1_theme")
+
+[node name="MissionsScroll" type="ScrollContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="MissionsRoot" type="VBoxContainer" parent="MissionsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="MissionHeaderLabel" type="Label" parent="MissionsScroll/MissionsRoot"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.055, 0.36, 0.72, 1)
+theme_override_font_size = 16
+text = "AP: 100/100  |  Credits: 0  |  Hệ số Thưởng: 1.00x"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="ColumnsHBox" type="HBoxContainer" parent="MissionsScroll/MissionsRoot"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="CampaignCol" type="VBoxContainer" parent="MissionsScroll/MissionsRoot/ColumnsHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="CampaignTitle" type="Label" parent="MissionsScroll/MissionsRoot/ColumnsHBox/CampaignCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.42, 0.78, 1)
+theme_override_font_size = 15
+text = "1. Chọn Phó bản Xuất kích:"
+
+[node name="MissionButtonsRow" type="VBoxContainer" parent="MissionsScroll/MissionsRoot/ColumnsHBox/CampaignCol"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MissionDescLabel" type="Label" parent="MissionsScroll/MissionsRoot/ColumnsHBox/CampaignCol"]
+layout_mode = 2
+text = "Thông tin phó bản"
+autowrap_mode = 3
+
+[node name="ModifiersTitle" type="Label" parent="MissionsScroll/MissionsRoot/ColumnsHBox/CampaignCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.42, 0.78, 1)
+theme_override_font_size = 15
+text = "2. Challenge Modifiers (Tăng thưởng):"
+
+[node name="ModifiersBox" type="VBoxContainer" parent="MissionsScroll/MissionsRoot/ColumnsHBox/CampaignCol"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SquadCol" type="VBoxContainer" parent="MissionsScroll/MissionsRoot/ColumnsHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="StrikersTitle" type="Label" parent="MissionsScroll/MissionsRoot/ColumnsHBox/SquadCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.42, 0.78, 1)
+theme_override_font_size = 15
+text = "3. Đội hình Striker (Tối đa 4):"
+
+[node name="StrikersRow" type="GridContainer" parent="MissionsScroll/MissionsRoot/ColumnsHBox/SquadCol"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="SpecialsTitle" type="Label" parent="MissionsScroll/MissionsRoot/ColumnsHBox/SquadCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.42, 0.78, 1)
+theme_override_font_size = 15
+text = "4. Đội hình Special Chi viện (Tối đa 2):"
+
+[node name="SpecialsRow" type="GridContainer" parent="MissionsScroll/MissionsRoot/ColumnsHBox/SquadCol"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="MissionStatusLabel" type="Label" parent="MissionsScroll/MissionsRoot/ColumnsHBox/SquadCol"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.14, 0.34, 0.56, 1)
+text = "Chọn nhiệm vụ và đội hình để bắt đầu."
+autowrap_mode = 3
+
+[node name="LaunchSortieButton" type="Button" parent="MissionsScroll/MissionsRoot/ColumnsHBox/SquadCol"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+icon = ExtResource("2_sortie")
+expand_icon = true
+text = "XUẤT KÍCH (LAUNCH SORTIE)"

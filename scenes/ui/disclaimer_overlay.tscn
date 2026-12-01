@@ -1,0 +1,109 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/DisclaimerOverlay.gd" id="1_disclaimer"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+[ext_resource type="Shader" path="res://shaders/ui_halftone_tech.gdshader" id="3_halftone"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_shield.svg" id="4_shield"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_halftone"]
+shader = ExtResource("3_halftone")
+shader_parameter/base_color = Color(0.953, 0.976, 0.996, 0.99)
+shader_parameter/dot_color = Color(0.094, 0.596, 0.961, 0.14)
+shader_parameter/stripe_color = Color(0.094, 0.596, 0.961, 0.08)
+shader_parameter/dot_spacing = 18.0
+shader_parameter/dot_radius = 2.2
+
+[node name="DisclaimerOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_disclaimer")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.15, 0.84)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CardPanel" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(760, 400)
+layout_mode = 2
+
+[node name="TechPatternBg" type="ColorRect" parent="CenterContainer/CardPanel"]
+show_behind_parent = true
+material = SubResource("ShaderMaterial_halftone")
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ContentVBox" type="VBoxContainer" parent="CenterContainer/CardPanel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/CardPanel/ContentVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ShieldIcon" type="TextureRect" parent="CenterContainer/CardPanel/ContentVBox/HeaderRow"]
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+texture = ExtResource("4_shield")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/CardPanel/ContentVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 22
+text = "THÔNG BÁO PHI LỢI NHUẬN / NON-COMMERCIAL FAN PROJECT"
+
+[node name="Divider" type="HSeparator" parent="CenterContainer/CardPanel/ContentVBox"]
+layout_mode = 2
+
+[node name="BodyPanel" type="PanelContainer" parent="CenterContainer/CardPanel/ContentVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"SchaleSubCard"
+
+[node name="BodyVBox" type="VBoxContainer" parent="CenterContainer/CardPanel/ContentVBox/BodyPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="DisclaimerTextVI" type="Label" parent="CenterContainer/CardPanel/ContentVBox/BodyPanel/BodyVBox"]
+layout_mode = 2
+theme_override_font_size = 16
+text = "Dự án Fan Game Phi Lợi Nhuận (Unofficial Non-Commercial Fan Project) — Phát hành hoàn toàn miễn phí, không nhận tài trợ/quyên góp trong game và không liên kết với NEXON Games hay Yostar. Mọi nhân vật và IP gốc thuộc quyền sở hữu của chủ bản quyền tương ứng."
+autowrap_mode = 3
+
+[node name="DisclaimerTextEN" type="Label" parent="CenterContainer/CardPanel/ContentVBox/BodyPanel/BodyVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.34, 0.48, 1)
+theme_override_font_size = 14
+text = "This is an unofficial, non-commercial fan project released completely for free. No in-game donations, sponsorships, or advertisements are accepted, and this project is not affiliated with NEXON Games or Yostar. All original characters and intellectual properties belong to their respective copyright owners."
+autowrap_mode = 3
+
+[node name="FooterRow" type="HBoxContainer" parent="CenterContainer/CardPanel/ContentVBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="AcceptButton" type="Button" parent="CenterContainer/CardPanel/ContentVBox/FooterRow"]
+custom_minimum_size = Vector2(280, 46)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "XÁC NHẬN & VÀO SCHALE [ENTER]"

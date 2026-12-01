@@ -34,6 +34,14 @@ var quest_progress: Dictionary = {}
 var last_combat_summary: Dictionary = {}
 var current_zone: String = "schale_office"
 var playtime: float = 0.0
+var unlocked_bond_gates: Dictionary = {}
+var student_skins: Dictionary = {}
+var active_dining_buffs: Dictionary = {}
+var office_comfort_score: int = 500
+var claimed_overflow_gift_day: int = 0
+var starter_pack_claimed: bool = false
+var momotalk_history: Dictionary = {}
+var invited_office_students: Array[String] = []
 
 func _init() -> void:
 	save_dir = get_save_root_dir()
@@ -125,6 +133,219 @@ func add_inventory_item(item_id: String, quantity: int) -> void:
 func add_credits(amount: int) -> int:
 	credits += maxi(0, amount)
 	return credits
+
+func get_inventory_item_qty(item_id: String) -> int:
+	if item_id.is_empty():
+		return 0
+	var total: int = 0
+	for entry in inventory:
+		if entry is Dictionary and str((entry as Dictionary).get("id", "")) == item_id:
+			total += maxi(0, int((entry as Dictionary).get("qty", 0)))
+	return total
+
+func consume_inventory_item(item_id: String, quantity: int = 1) -> bool:
+	if item_id.is_empty() or quantity <= 0:
+		return false
+	if get_inventory_item_qty(item_id) < quantity:
+		return false
+	var remaining: int = quantity
+	var idx: int = inventory.size() - 1
+	while idx >= 0 and remaining > 0:
+		var entry: Variant = inventory[idx]
+		if entry is Dictionary and str((entry as Dictionary).get("id", "")) == item_id:
+			var cur_qty: int = int((entry as Dictionary).get("qty", 0))
+			if cur_qty <= remaining:
+				remaining -= cur_qty
+				inventory.remove_at(idx)
+			else:
+				(entry as Dictionary)["qty"] = cur_qty - remaining
+				remaining = 0
+		idx -= 1
+	return true
+
+func get_student_bond_level(student_id: String) -> int:
+	return maxi(1, int(bonds.get(student_id, 1)))
+
+func get_student_bond_exp(student_id: String) -> int:
+	return maxi(0, int(bonds_exp.get(student_id, 0)))
+
+func set_student_bond(student_id: String, level: int, exp: int) -> void:
+	if student_id.is_empty():
+		return
+	bonds[student_id] = clampi(level, 1, 100)
+	bonds_exp[student_id] = maxi(0, exp)
+
+func mark_bond_gate_completed(student_id: String, gate_level: int) -> void:
+	if student_id.is_empty() or gate_level <= 0:
+		return
+	if not unlocked_bond_gates.has(student_id) or not (unlocked_bond_gates[student_id] is Dictionary):
+		unlocked_bond_gates[student_id] = {}
+	(unlocked_bond_gates[student_id] as Dictionary)[str(gate_level)] = true
+
+func is_bond_gate_completed(student_id: String, gate_level: int) -> bool:
+	if student_id.is_empty() or not unlocked_bond_gates.has(student_id):
+		return false
+	var gdict: Variant = unlocked_bond_gates[student_id]
+	if gdict is Dictionary:
+		return bool((gdict as Dictionary).get(str(gate_level), (gdict as Dictionary).get(gate_level, false)))
+	return false
+
+func get_completed_bond_gates(student_id: String) -> Array[int]:
+	var result: Array[int] = []
+	if student_id.is_empty() or not unlocked_bond_gates.has(student_id):
+		return result
+	var gdict: Variant = unlocked_bond_gates[student_id]
+	if gdict is Dictionary:
+		for raw_k in (gdict as Dictionary).keys():
+			if bool((gdict as Dictionary)[raw_k]):
+				var lvl: int = int(raw_k)
+				if lvl > 0 and not result.has(lvl):
+					result.append(lvl)
+	result.sort()
+	return result
+
+func hydrate_bond_tracker(tracker: Object, student_id: String) -> void:
+	if tracker == null or student_id.is_empty():
+		return
+	var lvl: int = get_student_bond_level(student_id)
+	var exp_val: int = get_student_bond_exp(student_id)
+	if tracker.has_method("seed_student_bond"):
+		tracker.call("seed_student_bond", student_id, lvl, exp_val)
+	for gate_lvl in get_completed_bond_gates(student_id):
+		if tracker.has_method("complete_bond_quest_gate"):
+			tracker.call("complete_bond_quest_gate", student_id, gate_lvl)
+
+func sync_from_bond_tracker(tracker: Object, student_id: String) -> void:
+	if tracker == null or student_id.is_empty():
+		return
+	var lvl: int = 1
+	var exp_val: int = 0
+	if tracker.has_method("get_bond_level"):
+		lvl = int(tracker.call("get_bond_level", student_id))
+	if tracker.has_method("get_bond_exp"):
+		exp_val = int(tracker.call("get_bond_exp", student_id))
+	set_student_bond(student_id, lvl, exp_val)
+	if &"_completed_gates" in tracker:
+		var gates_map: Variant = tracker.get("_completed_gates")
+		if gates_map is Dictionary and (gates_map as Dictionary).has(student_id):
+			var student_gates: Variant = (gates_map as Dictionary)[student_id]
+			if student_gates is Dictionary:
+				for raw_k in (student_gates as Dictionary).keys():
+					if bool((student_gates as Dictionary)[raw_k]):
+						mark_bond_gate_completed(student_id, int(raw_k))
+
+func set_student_skin(student_id: String, skin_id: String) -> void:
+	if student_id.is_empty():
+		return
+	student_skins[student_id] = skin_id if not skin_id.is_empty() else "default"
+
+func get_student_skin(student_id: String) -> String:
+	return str(student_skins.get(student_id, "default"))
+
+func set_dining_buff(target_key: String, buff_data: Dictionary) -> void:
+	var clean_key: String = target_key if not target_key.is_empty() else "global"
+	active_dining_buffs[clean_key] = buff_data.duplicate(true)
+
+func has_active_dining_buff() -> bool:
+	return not active_dining_buffs.is_empty()
+
+func get_dining_buff(student_id: String = "") -> Dictionary:
+	var hp_mult: float = 1.0
+	var atk_mult: float = 1.0
+	var def_mult: float = 1.0
+	var labels: PackedStringArray = []
+	var items: PackedStringArray = []
+	var sources: Array[Dictionary] = []
+	if active_dining_buffs.has("global") and active_dining_buffs["global"] is Dictionary:
+		sources.append(active_dining_buffs["global"] as Dictionary)
+	if not student_id.is_empty() and active_dining_buffs.has(student_id) and active_dining_buffs[student_id] is Dictionary:
+		sources.append(active_dining_buffs[student_id] as Dictionary)
+	if sources.is_empty() and student_id.is_empty():
+		for key in active_dining_buffs:
+			if active_dining_buffs[key] is Dictionary:
+				sources.append(active_dining_buffs[key] as Dictionary)
+	for entry in sources:
+		hp_mult += float(entry.get("hp_mult", 1.0)) - 1.0
+		atk_mult += float(entry.get("atk_mult", 1.0)) - 1.0
+		def_mult += float(entry.get("def_mult", 1.0)) - 1.0
+		var lbl: String = str(entry.get("label", ""))
+		if not lbl.is_empty():
+			labels.append(lbl)
+		var iname: String = str(entry.get("item_name", entry.get("item_id", "")))
+		if not iname.is_empty():
+			items.append(iname)
+	return {
+		"active": not sources.is_empty(),
+		"hp_mult": maxf(1.0, hp_mult),
+		"atk_mult": maxf(1.0, atk_mult),
+		"def_mult": maxf(1.0, def_mult),
+		"label": "; ".join(labels),
+		"items": ", ".join(items),
+	}
+
+func consume_dining_buffs() -> Dictionary:
+	var snap: Dictionary = active_dining_buffs.duplicate(true)
+	active_dining_buffs.clear()
+	return snap
+
+func grant_starter_pack_if_needed() -> bool:
+	if starter_pack_claimed:
+		return false
+	starter_pack_claimed = true
+	if not inventory.is_empty():
+		return false
+	add_inventory_item("whale_plushie", 1)
+	add_inventory_item("cycling_gloves", 1)
+	add_inventory_item("gift_flower_bouquet", 2)
+	add_inventory_item("parfait", 2)
+	add_inventory_item("bento", 1)
+	add_inventory_item("ramen", 1)
+	add_inventory_item("crafting_material", 3)
+	if credits < 600:
+		credits = 600
+	return true
+
+func craft_gift_item(item_id: String, material_cost: int = 1, credit_cost: int = 150) -> Dictionary:
+	if item_id.is_empty():
+		return {"ok": false, "error": "INVALID_ITEM"}
+	var mat_need: int = maxi(0, material_cost)
+	var cr_need: int = maxi(0, credit_cost)
+	if credits < cr_need:
+		return {"ok": false, "error": "Không đủ Credits (cần %d)" % cr_need}
+	var mat_have: int = get_inventory_item_qty("crafting_material")
+	if mat_need > 0 and mat_have < mat_need:
+		return {"ok": false, "error": "Không đủ Nguyên liệu chế tạo (cần %d)" % mat_need}
+	if mat_need > 0 and not consume_inventory_item("crafting_material", mat_need):
+		return {"ok": false, "error": "Không thể trừ nguyên liệu"}
+	credits = maxi(0, credits - cr_need)
+	add_inventory_item(item_id, 1)
+	return {"ok": true, "item_id": item_id, "credits": credits}
+
+func record_momotalk_reply(student_id: String, thread_id: String, reply_id: String) -> bool:
+	if student_id.is_empty() or thread_id.is_empty() or reply_id.is_empty():
+		return false
+	var st_dict: Dictionary = {}
+	if momotalk_history.has(student_id) and momotalk_history[student_id] is Dictionary:
+		st_dict = momotalk_history[student_id]
+	else:
+		momotalk_history[student_id] = st_dict
+	var is_first: bool = not st_dict.has(thread_id)
+	st_dict[thread_id] = reply_id
+	return is_first
+
+func get_momotalk_reply(student_id: String, thread_id: String) -> String:
+	if not momotalk_history.has(student_id) or not (momotalk_history[student_id] is Dictionary):
+		return ""
+	return str((momotalk_history[student_id] as Dictionary).get(thread_id, ""))
+
+func invite_student_to_office(student_id: String) -> void:
+	if student_id.is_empty():
+		return
+	invited_office_students.erase(student_id)
+	invited_office_students.push_front(student_id)
+
+func clear_invited_office_students() -> void:
+	invited_office_students.clear()
 
 func unlock_roguelike_card(card_id: String) -> bool:
 	if card_id.is_empty():
@@ -235,6 +456,14 @@ func serialize_game_state() -> Dictionary:
 		"unlocked_skill_variants": unlocked_skill_variants.duplicate(true),
 		"completed_quests": completed_quests.duplicate(true),
 		"quest_progress": quest_progress.duplicate(true),
+		"unlocked_bond_gates": unlocked_bond_gates.duplicate(true),
+		"student_skins": student_skins.duplicate(true),
+		"active_dining_buffs": active_dining_buffs.duplicate(true),
+		"office_comfort_score": office_comfort_score,
+		"claimed_overflow_gift_day": claimed_overflow_gift_day,
+		"starter_pack_claimed": starter_pack_claimed,
+		"momotalk_history": momotalk_history.duplicate(true),
+		"invited_office_students": invited_office_students.duplicate(),
 		"current_zone": current_zone,
 		"playtime": playtime
 	}
@@ -297,6 +526,31 @@ func deserialize_game_state(data: Dictionary) -> bool:
 		quest_progress = state_data["quest_progress"].duplicate(true)
 	else:
 		quest_progress = {}
+	if state_data.has("unlocked_bond_gates") and state_data["unlocked_bond_gates"] is Dictionary:
+		unlocked_bond_gates = state_data["unlocked_bond_gates"].duplicate(true)
+	else:
+		unlocked_bond_gates = {}
+	if state_data.has("student_skins") and state_data["student_skins"] is Dictionary:
+		student_skins = state_data["student_skins"].duplicate(true)
+	else:
+		student_skins = {}
+	if state_data.has("active_dining_buffs") and state_data["active_dining_buffs"] is Dictionary:
+		active_dining_buffs = state_data["active_dining_buffs"].duplicate(true)
+	else:
+		active_dining_buffs = {}
+	office_comfort_score = int(state_data.get("office_comfort_score", 500))
+	claimed_overflow_gift_day = int(state_data.get("claimed_overflow_gift_day", 0))
+	starter_pack_claimed = bool(state_data.get("starter_pack_claimed", false))
+	if state_data.has("momotalk_history") and state_data["momotalk_history"] is Dictionary:
+		momotalk_history = (state_data["momotalk_history"] as Dictionary).duplicate(true)
+	else:
+		momotalk_history = {}
+	invited_office_students.clear()
+	if state_data.has("invited_office_students") and state_data["invited_office_students"] is Array:
+		for raw_inv_sid in state_data["invited_office_students"]:
+			var inv_sid: String = str(raw_inv_sid)
+			if not inv_sid.is_empty() and not invited_office_students.has(inv_sid):
+				invited_office_students.append(inv_sid)
 	if state_data.has("current_zone"):
 		current_zone = str(state_data["current_zone"])
 	if state_data.has("playtime"):

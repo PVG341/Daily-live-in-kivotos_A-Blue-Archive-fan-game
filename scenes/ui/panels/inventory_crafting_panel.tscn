@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="1_theme"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_craft.svg" id="2_craft"]
+
+[node name="InventoryPanel" type="PanelContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+theme = ExtResource("1_theme")
+
+[node name="InventoryColumns" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="InventoryScroll" type="ScrollContainer" parent="InventoryColumns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="InventoryRoot" type="VBoxContainer" parent="InventoryColumns/InventoryScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="InventorySummaryLabel" type="Label" parent="InventoryColumns/InventoryScroll/InventoryRoot"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.055, 0.36, 0.72, 1)
+theme_override_font_size = 15
+text = "Credits: 0"
+autowrap_mode = 3
+
+[node name="InventoryItemsLabel" type="Label" parent="InventoryColumns/InventoryScroll/InventoryRoot"]
+layout_mode = 2
+text = "Kho vật phẩm:"
+autowrap_mode = 3
+
+[node name="CraftingPanel" type="PanelContainer" parent="InventoryColumns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_type_variation = &"SchaleSubCard"
+
+[node name="CraftingVBox" type="VBoxContainer" parent="InventoryColumns/CraftingPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CraftHeader" type="HBoxContainer" parent="InventoryColumns/CraftingPanel/CraftingVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CraftIcon" type="TextureRect" parent="InventoryColumns/CraftingPanel/CraftingVBox/CraftHeader"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("2_craft")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CraftTitle" type="Label" parent="InventoryColumns/CraftingPanel/CraftingVBox/CraftHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.08, 0.42, 0.78, 1)
+theme_override_font_size = 16
+text = "Chế tạo & Đổi Quà tặng Schale"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="GiftCraftingStatusLabel" type="Label" parent="InventoryColumns/CraftingPanel/CraftingVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.34, 0.52, 1)
+theme_override_font_size = 13
+text = "Dùng Credits hoặc Crafting Material kiếm từ Phó bản để tạo Quà tặng!"
+autowrap_mode = 3
+
+[node name="CraftScroll" type="ScrollContainer" parent="InventoryColumns/CraftingPanel/CraftingVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="GiftCraftingBox" type="VBoxContainer" parent="InventoryColumns/CraftingPanel/CraftingVBox/CraftScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

@@ -14,7 +14,12 @@ func sync_from_settings(settings_manager: Object) -> void:
 		max_active_students = maxi(1, int(settings_manager.max_active_students))
 
 ## Splits desired daily visitors into FPS-capped active_spawns, overflow_queue, and bonus_gift_multiplier.
-func calculate_daily_visitors(unlocked_students: Array[String], comfort_score: int, day_offset: int = 0) -> Dictionary:
+func calculate_daily_visitors(
+	unlocked_students: Array[String],
+	comfort_score: int,
+	day_offset: int = 0,
+	priority_students: Array[String] = []
+) -> Dictionary:
 	var active_spawns: Array[String] = []
 	var overflow_queue: Array[String] = []
 
@@ -35,12 +40,24 @@ func calculate_daily_visitors(unlocked_students: Array[String], comfort_score: i
 	var cap: int = maxi(1, max_active_students)
 	var active_count: int = mini(desired_count, cap)
 
-	for i in range(desired_count):
+	for pid in priority_students:
+		var clean_pid: String = str(pid)
+		if unlocked_students.has(clean_pid) and not active_spawns.has(clean_pid) and active_spawns.size() < cap:
+			active_spawns.append(clean_pid)
+
+	var total_desired_seen: int = active_spawns.size()
+	for i in range(count):
 		var student_id: String = unlocked_students[(start_idx + i) % count]
-		if i < active_count:
+		if active_spawns.has(student_id):
+			continue
+		if active_spawns.size() < active_count:
 			active_spawns.append(student_id)
-		else:
+			total_desired_seen += 1
+		elif total_desired_seen < desired_count:
 			overflow_queue.append(student_id)
+			total_desired_seen += 1
+		else:
+			break
 
 	var bonus_gift_multiplier: float = 1.0 + float(overflow_queue.size()) * BONUS_GIFT_PER_OVERFLOW
 	return {

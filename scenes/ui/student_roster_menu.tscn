@@ -1,0 +1,243 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/StudentRosterUI.gd" id="1_roster"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+[ext_resource type="Shader" path="res://shaders/ui_halftone_tech.gdshader" id="3_halftone"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_skin.svg" id="4_skin"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_momotalk.svg" id="5_momo"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_roster_bg"]
+shader = ExtResource("3_halftone")
+shader_parameter/base_color = Color(0.953, 0.976, 0.996, 0.99)
+shader_parameter/dot_color = Color(0.094, 0.596, 0.961, 0.13)
+shader_parameter/stripe_color = Color(0.094, 0.596, 0.961, 0.06)
+shader_parameter/dot_spacing = 18.0
+shader_parameter/dot_radius = 2.0
+
+[node name="StudentRosterMenu" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_roster")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.16, 0.72)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RosterCard" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(980, 620)
+layout_mode = 2
+
+[node name="TechBg" type="ColorRect" parent="CenterContainer/RosterCard"]
+show_behind_parent = true
+material = SubResource("ShaderMaterial_roster_bg")
+layout_mode = 2
+mouse_filter = 2
+
+[node name="RootVBox" type="VBoxContainer" parent="CenterContainer/RosterCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/RosterCard/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderIcon" type="TextureRect" parent="CenterContainer/RosterCard/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+texture = ExtResource("4_skin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RosterTitleLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 22
+text = "HỒ SƠ & DANH SÁCH HỌC SINH SCHALE [U]"
+
+[node name="BackToTerminalButton" type="Button" parent="CenterContainer/RosterCard/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(185, 38)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "← Quay về Terminal"
+
+[node name="CloseRosterButton" type="Button" parent="CenterContainer/RosterCard/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(120, 38)
+layout_mode = 2
+text = "Đóng [ESC]"
+
+[node name="HeaderDivider" type="HSeparator" parent="CenterContainer/RosterCard/RootVBox"]
+layout_mode = 2
+
+[node name="ColumnsHBox" type="HBoxContainer" parent="CenterContainer/RosterCard/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="LeftListCard" type="PanelContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox"]
+custom_minimum_size = Vector2(290, 0)
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"SchaleSubCard"
+
+[node name="LeftVBox" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/LeftListCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RosterListTitle" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/LeftListCard/LeftVBox"]
+layout_mode = 2
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 15
+text = "Danh sách Học sinh"
+
+[node name="RosterScroll" type="ScrollContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/LeftListCard/LeftVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="RosterListBox" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/LeftListCard/LeftVBox/RosterScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="DetailPanel" type="PanelContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_type_variation = &"SchaleSubCard"
+
+[node name="DetailScroll" type="ScrollContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="DetailVBox" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="ProfileHeaderRow" type="HBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="NameBlock" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/ProfileHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StudentFullNameLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/ProfileHeaderRow/NameBlock"]
+layout_mode = 2
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 24
+text = "Học sinh"
+
+[node name="StudentMetaLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/ProfileHeaderRow/NameBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.24, 0.36, 0.50, 1)
+theme_override_font_size = 14
+text = "Club • Role • Weapon"
+
+[node name="OpenMomoTalkButton" type="Button" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/ProfileHeaderRow"]
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+icon = ExtResource("5_momo")
+expand_icon = true
+text = "Nhắn MomoTalk"
+
+[node name="CombatStatsPanel" type="PanelContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox"]
+layout_mode = 2
+
+[node name="StatsVBox" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/CombatStatsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="StatsTitle" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/CombatStatsPanel/StatsVBox"]
+layout_mode = 2
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 14
+text = "THÔNG SỐ CHIẾN ĐẤU & EX-SKILL"
+
+[node name="CombatStatsLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/CombatStatsPanel/StatsVBox"]
+layout_mode = 2
+theme_override_font_size = 14
+text = "HP: -- | ATK: -- | DEF: -- | Speed: -- | Tầm: --"
+autowrap_mode = 3
+
+[node name="ExSkillLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/CombatStatsPanel/StatsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.10, 0.42, 0.78, 1)
+theme_override_font_size = 14
+text = "EX Skill: --"
+autowrap_mode = 3
+
+[node name="SkinSelectorPanel" type="PanelContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox"]
+layout_mode = 2
+
+[node name="SkinVBox" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/SkinSelectorPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SkinTitle" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/SkinSelectorPanel/SkinVBox"]
+layout_mode = 2
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 14
+text = "TRANG PHỤC / SKIN"
+
+[node name="SkinButtonsBox" type="HBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/SkinSelectorPanel/SkinVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BondProfilePanel" type="PanelContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox"]
+layout_mode = 2
+
+[node name="BondVBox" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BondTopRow" type="HBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox"]
+layout_mode = 2
+
+[node name="BondStatusLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox/BondTopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.08, 0.48, 0.85, 1)
+theme_override_font_size = 16
+text = "★ BOND LV.1 (0 / 150 EXP)"
+
+[node name="BondProgressBar" type="ProgressBar" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox/BondTopRow"]
+custom_minimum_size = Vector2(180, 16)
+layout_mode = 2
+
+[node name="FavPreferencesLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox"]
+layout_mode = 2
+theme_override_font_size = 13
+text = "Quà yêu thích: -- | Món yêu thích: --"
+autowrap_mode = 3
+
+[node name="RosterQuestListBox" type="VBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="RosterStatusLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox"]
+layout_mode = 2
+theme_override_font_size = 13
+text = ""
+autowrap_mode = 3

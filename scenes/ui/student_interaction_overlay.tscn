@@ -1,0 +1,360 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/StudentInteractionOverlay.gd" id="1_overlay"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_chat.svg" id="4_chat"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_gift.svg" id="5_gift"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_food.svg" id="6_food"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_skin.svg" id="7_info"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dropdown_transparent"]
+content_margin_left = 6.0
+content_margin_top = 4.0
+content_margin_right = 6.0
+content_margin_bottom = 4.0
+bg_color = Color(0, 0, 0, 0)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialogue_glass"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.04, 0.09, 0.17, 0.38)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.78, 1, 0.72)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="StudentInteractionOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_overlay")
+
+[node name="InWorldGesturePad" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="FarReturnButton" type="Button" parent="."]
+visible = false
+layout_mode = 1
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 216.0
+offset_bottom = 68.0
+theme_type_variation = &"SchaleAccentButton"
+text = "← Quay về"
+
+[node name="InteractProgressHud" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchor_left = 0.32
+anchor_right = 0.68
+offset_top = 18.0
+offset_bottom = 96.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_dialogue_glass")
+
+[node name="ProgressVBox" type="VBoxContainer" parent="InteractProgressHud"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TopStatusRow" type="HBoxContainer" parent="InteractProgressHud/ProgressVBox"]
+layout_mode = 2
+
+[node name="BlendshapeStatusLabel" type="Label" parent="InteractProgressHud/ProgressVBox/TopStatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.97, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_size = 13
+text = "Kéo nửa TRÊN để Xoa đầu | Vùng MÁ để Véo má"
+
+[node name="ReactionBubbleLabel" type="Label" parent="InteractProgressHud/ProgressVBox/TopStatusRow"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.26, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_size = 16
+text = "♥ +25 EXP"
+
+[node name="StrokeProgressBar" type="ProgressBar" parent="InteractProgressHud/ProgressVBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+
+[node name="DropdownAnchorPanel" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 0
+offset_left = 740.0
+offset_top = 180.0
+offset_right = 1044.0
+offset_bottom = 360.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_dropdown_transparent")
+
+[node name="DropdownVBox" type="VBoxContainer" parent="DropdownAnchorPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="DropdownHeaderLabel" type="Label" parent="DropdownAnchorPanel/DropdownVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.99, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_size = 14
+text = "TƯƠNG TÁC SCHALE"
+
+[node name="RootMenuBox" type="VBoxContainer" parent="DropdownAnchorPanel/DropdownVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MenuTalkButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/RootMenuBox"]
+custom_minimum_size = Vector2(288, 38)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+icon = ExtResource("4_chat")
+expand_icon = true
+text = "Trò chuyện"
+alignment = 0
+
+[node name="MenuInteractButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/RootMenuBox"]
+custom_minimum_size = Vector2(288, 38)
+layout_mode = 2
+icon = ExtResource("5_gift")
+expand_icon = true
+text = "Tương tác (Cận cảnh)"
+alignment = 0
+
+[node name="MenuInfoButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/RootMenuBox"]
+custom_minimum_size = Vector2(288, 38)
+layout_mode = 2
+icon = ExtResource("7_info")
+expand_icon = true
+text = "Mở thông tin"
+alignment = 0
+
+[node name="MenuLeaveButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/RootMenuBox"]
+custom_minimum_size = Vector2(288, 36)
+layout_mode = 2
+text = "Rời đi"
+alignment = 0
+
+[node name="TalkMenuBox" type="VBoxContainer" parent="DropdownAnchorPanel/DropdownVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TalkDailyButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/TalkMenuBox"]
+custom_minimum_size = Vector2(288, 36)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+icon = ExtResource("4_chat")
+expand_icon = true
+text = "Nói chuyện hằng ngày (+10)"
+alignment = 0
+
+[node name="TalkGreetingButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/TalkMenuBox"]
+custom_minimum_size = Vector2(288, 36)
+layout_mode = 2
+text = "Hỏi thăm theo buổi"
+alignment = 0
+
+[node name="TalkQuestToggleButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/TalkMenuBox"]
+custom_minimum_size = Vector2(288, 36)
+layout_mode = 2
+text = "★ Sự kiện Bond Quest ▾"
+alignment = 0
+
+[node name="BondQuestDrawer" type="ScrollContainer" parent="DropdownAnchorPanel/DropdownVBox/TalkMenuBox"]
+visible = false
+custom_minimum_size = Vector2(288, 0)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="BondQuestListBox" type="VBoxContainer" parent="DropdownAnchorPanel/DropdownVBox/TalkMenuBox/BondQuestDrawer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="TalkBackButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/TalkMenuBox"]
+custom_minimum_size = Vector2(288, 34)
+layout_mode = 2
+text = "← Quay lại"
+alignment = 0
+
+[node name="InteractMenuBox" type="VBoxContainer" parent="DropdownAnchorPanel/DropdownVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InteractHintLabel" type="Label" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_size = 12
+text = "Kéo trực tiếp lên nhân vật để Xoa đầu / Véo má"
+autowrap_mode = 3
+
+[node name="InteractGiftToggleButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox"]
+custom_minimum_size = Vector2(288, 36)
+layout_mode = 2
+icon = ExtResource("5_gift")
+expand_icon = true
+text = "Tặng quà ▾"
+alignment = 0
+
+[node name="GiftDrawer" type="ScrollContainer" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox"]
+visible = false
+custom_minimum_size = Vector2(288, 0)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="GiftListBox" type="VBoxContainer" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox/GiftDrawer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="InteractFoodToggleButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox"]
+custom_minimum_size = Vector2(288, 36)
+layout_mode = 2
+icon = ExtResource("6_food")
+expand_icon = true
+text = "Mời ăn ▾"
+alignment = 0
+
+[node name="FoodDrawer" type="VBoxContainer" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="DiningBuffLabel" type="Label" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox/FoodDrawer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.96, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.08, 0.16, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_size = 12
+text = "Dining Buff: Chưa kích hoạt"
+autowrap_mode = 3
+
+[node name="FoodScroll" type="ScrollContainer" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox/FoodDrawer"]
+custom_minimum_size = Vector2(288, 0)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="FoodListBox" type="VBoxContainer" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox/FoodDrawer/FoodScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="InteractBackButton" type="Button" parent="DropdownAnchorPanel/DropdownVBox/InteractMenuBox"]
+custom_minimum_size = Vector2(288, 34)
+layout_mode = 2
+text = "← Quay về"
+alignment = 0
+
+[node name="DialogueBox" type="PanelContainer" parent="."]
+layout_mode = 1
+anchor_left = 0.14
+anchor_top = 0.76
+anchor_right = 0.86
+anchor_bottom = 0.965
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_dialogue_glass")
+
+[node name="DialogueVBox" type="VBoxContainer" parent="DialogueBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="DialogueHeaderRow" type="HBoxContainer" parent="DialogueBox/DialogueVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StudentTitleLabel" type="Label" parent="DialogueBox/DialogueVBox/DialogueHeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.88, 1, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.14, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_size = 20
+text = "Học sinh"
+
+[node name="StudentClubLabel" type="Label" parent="DialogueBox/DialogueVBox/DialogueHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.78, 0.89, 0.98, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.14, 0.9)
+theme_override_constants/outline_size = 2
+theme_override_font_size = 13
+text = "Schale"
+
+[node name="BondBadgeLabel" type="Label" parent="DialogueBox/DialogueVBox/DialogueHeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.88, 1, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.14, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_size = 16
+text = "★ BOND LV.1"
+
+[node name="BondProgressBar" type="ProgressBar" parent="DialogueBox/DialogueVBox/DialogueHeaderRow"]
+custom_minimum_size = Vector2(120, 14)
+layout_mode = 2
+
+[node name="BondExpLabel" type="Label" parent="DialogueBox/DialogueVBox/DialogueHeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.95, 1, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.14, 0.9)
+theme_override_constants/outline_size = 2
+theme_override_font_size = 13
+text = "0 / 150 EXP"
+
+[node name="DialogueLabel" type="Label" parent="DialogueBox/DialogueVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.14, 0.92)
+theme_override_constants/outline_size = 3
+theme_override_font_size = 16
+text = "Lời thoại..."
+autowrap_mode = 3
+
+[node name="DialogueFooterRow" type="HBoxContainer" parent="DialogueBox/DialogueVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="FavHintLabel" type="Label" parent="DialogueBox/DialogueVBox/DialogueFooterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.78, 0.89, 0.98, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.14, 0.9)
+theme_override_constants/outline_size = 2
+theme_override_font_size = 12
+text = "Sở thích"
+
+[node name="GateStatusLabel" type="Label" parent="DialogueBox/DialogueVBox/DialogueFooterRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.98, 0.68, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.06, 0.14, 0.9)
+theme_override_constants/outline_size = 2
+theme_override_font_size = 12
+text = "Trạng thái"

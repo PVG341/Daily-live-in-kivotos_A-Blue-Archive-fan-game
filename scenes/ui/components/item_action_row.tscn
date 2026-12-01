@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="1_theme"]
+
+[node name="ItemActionRow" type="Button"]
+custom_minimum_size = Vector2(0, 38)
+alignment = 0
+clip_text = true
+theme = ExtResource("1_theme")
+text = "Item Action"

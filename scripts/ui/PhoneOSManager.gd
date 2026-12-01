@@ -4,6 +4,12 @@ extends Control
 
 const SortieDispatchServiceScript := preload("res://scripts/combat/SortieDispatchService.gd")
 const ProgressionManagerScript := preload("res://scripts/core/ProgressionManager.gd")
+const StudentCatalogServiceScript := preload("res://scripts/hub/StudentCatalogService.gd")
+const BondProgressTrackerScript := preload("res://scripts/intimacy/BondProgressTracker.gd")
+const MissionBtnPrefab := preload("res://scenes/ui/components/mission_card_button.tscn")
+const ItemRowPrefab := preload("res://scenes/ui/components/item_action_row.tscn")
+const IconGiftTex := preload("res://assets/ui/icons/icon_gift.svg")
+const IconCraftTex := preload("res://assets/ui/icons/icon_craft.svg")
 
 const VALID_TABS: Array[String] = ["INVENTORY", "MAP", "CONTACTS", "MISSIONS", "BGM"]
 
@@ -21,28 +27,49 @@ signal skin_changed(student_id: String, skin_id: String)
 signal fast_travel_requested(zone_id: String)
 signal bgm_track_selected(track_id: String)
 signal sortie_launch_requested(mission_id: String, striker_ids: Array[String], special_ids: Array[String], challenge_modifiers: Array[String])
+signal momotalk_replied(student_id: String, thread_id: String, reply_id: String)
+signal invite_office_requested(student_id: String)
+signal student_info_requested(student_id: String)
 
 var is_open: bool = false
 var active_tab: String = "CONTACTS"
 var student_skins: Dictionary = {}
 var current_bgm_track: String = "Constant Moderato"
+var active_office_student_ids: Array[String] = []
 
 var _sortie_service := SortieDispatchServiceScript.new()
 var _selected_mission_id: String = "schale_patrol_normal"
 var _selected_strikers: Array[String] = ["hoshino", "shiroko", "serika", "hanae"]
 var _selected_specials: Array[String] = ["hibiki", "serina"]
 var _selected_modifiers: Array[String] = []
+
 var _missions_ui_built: bool = false
 var _inventory_ui_built: bool = false
+var _contacts_ui_built: bool = false
+var _static_buttons_wired: bool = false
 var _ui_styles: Dictionary = {}
+var _catalog := StudentCatalogServiceScript.new()
+var _contacts_banner_lbl: Label = null
+var _momo_contacts_box: VBoxContainer = null
+var _chat_header_lbl: Label = null
+var _chat_messages_box: VBoxContainer = null
+var _reply_options_box: VBoxContainer = null
+var _momo_status_lbl: Label = null
+var _invite_btn: Button = null
+var _view_profile_btn: Button = null
+var _selected_chat_student_id: String = "hoshino"
+var _highlighted_student_id: String = ""
 
 func _ready() -> void:
 	visible = is_open
 	_setup_tab_bar()
+	_wire_static_tablet_buttons()
 	_build_missions_ui()
 	_build_inventory_ui()
+	_build_contacts_ui()
 	_update_tab_panels()
 	refresh_live_panels()
+	_enforce_phone_frame_bounds()
 
 func toggle() -> bool:
 	is_open = not is_open
@@ -51,6 +78,7 @@ func toggle() -> bool:
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_live_panels()
+		_enforce_phone_frame_bounds()
 	phone_toggled.emit(is_open)
 	return is_open
 
@@ -79,7 +107,7 @@ func set_mission_status(message: String, is_error: bool = false) -> void:
 	status_lbl.text = message
 	status_lbl.add_theme_color_override(
 		"font_color",
-		Color(1.0, 0.42, 0.42) if is_error else Color(0.45, 0.95, 0.65)
+		Color(0.85, 0.22, 0.22) if is_error else Color(0.08, 0.52, 0.28)
 	)
 
 func get_selected_mission_id() -> String:
@@ -101,6 +129,33 @@ func refresh_live_panels(day_cycle_override: Node = null, save_mgr_override: Nod
 
 	_refresh_missions_panel(dcm, save_mgr, mod_loader)
 	_refresh_inventory_panel(save_mgr)
+	_refresh_contacts_panel(save_mgr, mod_loader)
+
+func _wire_static_tablet_buttons() -> void:
+	if _static_buttons_wired:
+		return
+	_static_buttons_wired = true
+	var close_btn := find_child("CloseTabletButton", true, false) as Button
+	if close_btn != null and not close_btn.pressed.is_connected(toggle):
+		close_btn.pressed.connect(toggle)
+	var open_roster_btn := find_child("OpenRosterButton", true, false) as Button
+	if open_roster_btn != null and not open_roster_btn.pressed.is_connected(_on_open_roster_pressed):
+		open_roster_btn.pressed.connect(_on_open_roster_pressed)
+	var travel_bldg := find_child("TravelBuildingButton", true, false) as Button
+	if travel_bldg != null:
+		travel_bldg.pressed.connect(func() -> void: request_fast_travel("schale_building"))
+	var travel_off := find_child("TravelOfficeButton", true, false) as Button
+	if travel_off != null:
+		travel_off.pressed.connect(func() -> void: request_fast_travel("schale_office"))
+	var t_mod := find_child("TrackModButton", true, false) as Button
+	if t_mod != null:
+		t_mod.pressed.connect(func() -> void: select_bgm_track("Constant Moderato"))
+	var t_unw := find_child("TrackUnwelcomeButton", true, false) as Button
+	if t_unw != null:
+		t_unw.pressed.connect(func() -> void: select_bgm_track("Unwelcome School"))
+	var t_lum := find_child("TrackLuminousButton", true, false) as Button
+	if t_lum != null:
+		t_lum.pressed.connect(func() -> void: select_bgm_track("Luminous Memory"))
 
 func _build_missions_ui() -> void:
 	if _missions_ui_built:
@@ -110,6 +165,44 @@ func _build_missions_ui() -> void:
 		return
 	_missions_ui_built = true
 
+	var m_row := find_child("MissionButtonsRow", true, false) as Container
+	var mod_row := find_child("ModifiersBox", true, false) as Container
+	var launch_btn := find_child("LaunchSortieButton", true, false) as Button
+
+	if m_row != null and mod_row != null and launch_btn != null:
+		for ch in m_row.get_children():
+			m_row.remove_child(ch)
+			ch.free()
+		for m in _sortie_service.get_mission_catalog():
+			var mid: String = str(m.get("id", ""))
+			var btn := MissionBtnPrefab.instantiate() as Button
+			if btn == null:
+				btn = Button.new()
+			btn.name = "MissionBtn_%s" % mid
+			btn.text = "%s (%d AP)" % [str(m.get("title", mid)), int(m.get("ap_cost", 20))]
+			btn.pressed.connect(_on_mission_selected.bind(mid))
+			m_row.add_child(btn)
+
+		for ch in mod_row.get_children():
+			mod_row.remove_child(ch)
+			ch.free()
+		var mod_labels: Dictionary = {
+			"ENEMY_SPEED_UP": "Địch Nhanh (+15%)",
+			"NO_REST_ROOMS": "Không Trạm Nghỉ (+25%)",
+			"DOUBLE_BOSS_PHASE": "Boss Cuồng Nộ (+35%)",
+		}
+		for mod_id in ProgressionManagerScript.CHALLENGE_MODIFIER_WEIGHTS:
+			var cb := CheckBox.new()
+			cb.name = "ModCheck_%s" % str(mod_id)
+			cb.text = str(mod_labels.get(mod_id, str(mod_id)))
+			cb.toggled.connect(_on_modifier_toggled.bind(str(mod_id)))
+			mod_row.add_child(cb)
+
+		if not launch_btn.pressed.is_connected(_on_launch_sortie_pressed):
+			launch_btn.pressed.connect(_on_launch_sortie_pressed)
+		return
+
+	# Fallback builder when MissionsPanel comes from an empty container
 	var scroll := ScrollContainer.new()
 	scroll.name = "MissionsScroll"
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -125,17 +218,11 @@ func _build_missions_ui() -> void:
 	var header := Label.new()
 	header.name = "MissionHeaderLabel"
 	header.text = "AP: 100/100 | Credits: 0 | Thưởng: 1.00x"
-	header.add_theme_color_override("font_color", Color(0.45, 0.90, 1.0))
 	root_box.add_child(header)
 
-	var m_title := Label.new()
-	m_title.text = "1. Chọn Phó bản Xuất kích:"
-	root_box.add_child(m_title)
-
-	var m_row := HBoxContainer.new()
-	m_row.name = "MissionButtonsRow"
-	m_row.add_theme_constant_override("separation", 6)
-	root_box.add_child(m_row)
+	var fb_m_row := HBoxContainer.new()
+	fb_m_row.name = "MissionButtonsRow"
+	root_box.add_child(fb_m_row)
 	for m in _sortie_service.get_mission_catalog():
 		var mid: String = str(m.get("id", ""))
 		var btn := Button.new()
@@ -143,71 +230,40 @@ func _build_missions_ui() -> void:
 		btn.text = "%s\n(%d AP)" % [str(m.get("title", mid)), int(m.get("ap_cost", 20))]
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(_on_mission_selected.bind(mid))
-		m_row.add_child(btn)
+		fb_m_row.add_child(btn)
 
 	var desc := Label.new()
 	desc.name = "MissionDescLabel"
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root_box.add_child(desc)
 
-	var mod_title := Label.new()
-	mod_title.text = "2. Challenge Modifiers (Tùy chọn tăng thưởng):"
-	root_box.add_child(mod_title)
-
-	var mod_row := HBoxContainer.new()
-	mod_row.name = "ModifiersBox"
-	mod_row.add_theme_constant_override("separation", 8)
-	root_box.add_child(mod_row)
-	var mod_labels: Dictionary = {
-		"ENEMY_SPEED_UP": "Địch Nhanh (+15%)",
-		"NO_REST_ROOMS": "Không Trạm Nghỉ (+25%)",
-		"DOUBLE_BOSS_PHASE": "Boss Cuồng Nộ (+35%)",
-	}
+	var fb_mod_row := HBoxContainer.new()
+	fb_mod_row.name = "ModifiersBox"
+	root_box.add_child(fb_mod_row)
 	for mod_id in ProgressionManagerScript.CHALLENGE_MODIFIER_WEIGHTS:
 		var cb := CheckBox.new()
 		cb.name = "ModCheck_%s" % str(mod_id)
-		cb.text = str(mod_labels.get(mod_id, str(mod_id)))
+		cb.text = str(mod_id)
 		cb.toggled.connect(_on_modifier_toggled.bind(str(mod_id)))
-		mod_row.add_child(cb)
-
-	var st_title := Label.new()
-	st_title.text = "3. Đội hình Striker (Tối đa 4):"
-	root_box.add_child(st_title)
+		fb_mod_row.add_child(cb)
 
 	var st_row := HBoxContainer.new()
 	st_row.name = "StrikersRow"
-	st_row.add_theme_constant_override("separation", 6)
 	root_box.add_child(st_row)
-
-	var sp_title := Label.new()
-	sp_title.text = "4. Đội hình Special Chi viện (Tối đa 2):"
-	root_box.add_child(sp_title)
 
 	var sp_row := HBoxContainer.new()
 	sp_row.name = "SpecialsRow"
-	sp_row.add_theme_constant_override("separation", 6)
 	root_box.add_child(sp_row)
 
 	var status_lbl := Label.new()
 	status_lbl.name = "MissionStatusLabel"
-	status_lbl.text = "Chọn nhiệm vụ và đội hình để bắt đầu."
-	status_lbl.add_theme_color_override("font_color", Color(0.75, 0.88, 0.96))
 	root_box.add_child(status_lbl)
 
-	var launch_btn := Button.new()
-	launch_btn.name = "LaunchSortieButton"
-	launch_btn.text = "🚀 XUẤT KÍCH (LAUNCH SORTIE)"
-	launch_btn.custom_minimum_size = Vector2(0, 38)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.10, 0.45, 0.72)
-	sb.corner_radius_top_left = 4
-	sb.corner_radius_top_right = 4
-	sb.corner_radius_bottom_left = 4
-	sb.corner_radius_bottom_right = 4
-	_ui_styles["launch_btn"] = sb
-	launch_btn.add_theme_stylebox_override("normal", sb)
-	launch_btn.pressed.connect(_on_launch_sortie_pressed)
-	root_box.add_child(launch_btn)
+	var fb_launch := Button.new()
+	fb_launch.name = "LaunchSortieButton"
+	fb_launch.text = "XUẤT KÍCH (LAUNCH SORTIE)"
+	fb_launch.pressed.connect(_on_launch_sortie_pressed)
+	root_box.add_child(fb_launch)
 
 func _build_inventory_ui() -> void:
 	if _inventory_ui_built:
@@ -216,6 +272,9 @@ func _build_inventory_ui() -> void:
 	if panel == null:
 		return
 	_inventory_ui_built = true
+
+	if find_child("InventorySummaryLabel", true, false) != null and find_child("InventoryItemsLabel", true, false) != null:
+		return
 
 	var scroll := ScrollContainer.new()
 	scroll.name = "InventoryScroll"
@@ -265,7 +324,7 @@ func _refresh_missions_panel(dcm: Node, save_mgr: Node, mod_loader: Node) -> voi
 		var mid: String = str(m.get("id", ""))
 		var btn := find_child("MissionBtn_%s" % mid, true, false) as Button
 		if btn != null:
-			btn.modulate = Color(0.45, 0.95, 1.0) if mid == _selected_mission_id else Color(0.85, 0.85, 0.88)
+			btn.modulate = Color(0.55, 0.92, 1.0) if mid == _selected_mission_id else Color.WHITE
 
 	_sync_roster_checkboxes(find_child("StrikersRow", true, false) as Container, _sortie_service.get_available_strikers(mod_loader), _selected_strikers, true)
 	_sync_roster_checkboxes(find_child("SpecialsRow", true, false) as Container, _sortie_service.get_available_specials(mod_loader), _selected_specials, false)
@@ -297,6 +356,7 @@ func _refresh_inventory_panel(save_mgr: Node) -> void:
 	if save_mgr == null:
 		sum_lbl.text = "Credits: 0 | Thẻ đã mở khóa: 0 | Nhiệm vụ xong: 0"
 		items_lbl.text = "(Chưa kết nối SaveManager)"
+		_refresh_gift_crafting_box(null)
 		return
 	var cr: int = int(save_mgr.get(&"credits")) if &"credits" in save_mgr else 0
 	var cards: Array = save_mgr.get(&"unlocked_roguelike_cards") if &"unlocked_roguelike_cards" in save_mgr else []
@@ -322,8 +382,68 @@ func _refresh_inventory_panel(save_mgr: Node) -> void:
 		var inv_lines: PackedStringArray = ["Kho vật phẩm & Chiến lợi phẩm:"]
 		for entry in inv:
 			if entry is Dictionary:
-				inv_lines.append("  • %s x%d" % [str(entry.get("id", "?")), int(entry.get("qty", 0))])
+				var eid: String = str(entry.get("id", "?"))
+				var meta: Dictionary = _catalog.get_item_meta(eid)
+				var dname: String = str(meta.get("name", eid))
+				inv_lines.append("  • %s [%s] x%d" % [dname, eid, int(entry.get("qty", 0))])
 		items_lbl.text = "\n".join(inv_lines)
+	_refresh_gift_crafting_box(save_mgr)
+
+func _refresh_gift_crafting_box(save_mgr: Node) -> void:
+	var craft_box := find_child("GiftCraftingBox", true, false) as VBoxContainer
+	if craft_box == null:
+		return
+	for ch in craft_box.get_children():
+		craft_box.remove_child(ch)
+		ch.free()
+
+	var status_lbl := find_child("GiftCraftingStatusLabel", true, false) as Label
+	if save_mgr == null:
+		if status_lbl != null:
+			status_lbl.text = "(Chưa kết nối SaveManager)"
+		return
+
+	var mat_qty: int = int(save_mgr.call(&"get_inventory_item_qty", "crafting_material")) if save_mgr.has_method(&"get_inventory_item_qty") else 0
+	var cr_val: int = int(save_mgr.get(&"credits")) if &"credits" in save_mgr else 0
+	if status_lbl != null and status_lbl.text.begins_with("Dùng"):
+		status_lbl.text = "Hiện có: %d Credits  |  %d crafting_material" % [cr_val, mat_qty]
+
+	for recipe in _catalog.get_gift_craft_recipes():
+		var gid: String = str(recipe.get("id", ""))
+		var gname: String = str(recipe.get("name", gid))
+		var m_cost: int = int(recipe.get("material_cost", 1))
+		var c_cost: int = int(recipe.get("credit_cost", 150))
+		var btn := ItemRowPrefab.instantiate() as Button
+		if btn == null:
+			btn = Button.new()
+		btn.name = "CraftGiftBtn_%s" % gid
+		btn.icon = IconGiftTex if m_cost == 0 else IconCraftTex
+		btn.expand_icon = true
+		var cost_text: String = "%d Cr" % c_cost if m_cost == 0 else "%d Cr + %d Mat" % [c_cost, m_cost]
+		btn.text = "Chế tạo: %s (%s)" % [gname, cost_text]
+		btn.disabled = (cr_val < c_cost or mat_qty < m_cost)
+		var cap_id: String = gid
+		var cap_m: int = m_cost
+		var cap_c: int = c_cost
+		var cap_name: String = gname
+		btn.pressed.connect(func() -> void: _on_craft_gift_pressed(cap_id, cap_m, cap_c, cap_name), CONNECT_DEFERRED)
+		craft_box.add_child(btn)
+
+func _on_craft_gift_pressed(item_id: String, mat_cost: int, credit_cost: int, display_name: String) -> void:
+	var save_mgr := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr == null or not save_mgr.has_method(&"craft_gift_item"):
+		return
+	var res_var: Variant = save_mgr.call(&"craft_gift_item", item_id, mat_cost, credit_cost)
+	var res: Dictionary = res_var if res_var is Dictionary else {}
+	var status_lbl := find_child("GiftCraftingStatusLabel", true, false) as Label
+	if status_lbl != null:
+		if bool(res.get("ok", false)):
+			status_lbl.text = "✓ Đã chế tạo +1 %s! Còn %d Credits." % [display_name, int(res.get("credits", 0))]
+			status_lbl.modulate = Color(0.08, 0.52, 0.25)
+		else:
+			status_lbl.text = str(res.get("error", "Không thể chế tạo"))
+			status_lbl.modulate = Color(0.85, 0.22, 0.22)
+	refresh_live_panels()
 
 func _on_mission_selected(mission_id: String) -> void:
 	_selected_mission_id = mission_id
@@ -363,18 +483,390 @@ func _on_launch_sortie_pressed() -> void:
 	)
 
 func set_student_skin(student_id: String, skin_id: String) -> void:
-	student_skins[student_id] = skin_id
-	skin_changed.emit(student_id, skin_id)
+	if student_id.is_empty():
+		return
+	var clean_skin: String = skin_id if not skin_id.is_empty() else "default"
+	student_skins[student_id] = clean_skin
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr != null and save_mgr.has_method(&"set_student_skin"):
+		save_mgr.call(&"set_student_skin", student_id, clean_skin)
+	skin_changed.emit(student_id, clean_skin)
+	if _contacts_ui_built:
+		var ml: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+		_refresh_contacts_panel(save_mgr, ml)
 
 func get_student_skin(student_id: String) -> String:
-	return str(student_skins.get(student_id, "default"))
+	if student_skins.has(student_id):
+		return str(student_skins[student_id])
+	if is_inside_tree():
+		var save_mgr: Node = get_node_or_null("/root/SaveManager")
+		if save_mgr != null and save_mgr.has_method(&"get_student_skin"):
+			return str(save_mgr.call(&"get_student_skin", student_id))
+	return "default"
+
+func set_active_office_students(office_ids: Array) -> void:
+	active_office_student_ids.clear()
+	for raw_oid in office_ids:
+		active_office_student_ids.append(str(raw_oid))
+	if _contacts_ui_built:
+		var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+		var ml: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+		_refresh_contacts_panel(save_mgr, ml)
+
+func select_momotalk_student(student_id: String) -> void:
+	if student_id.is_empty():
+		return
+	_selected_chat_student_id = student_id
+	_highlighted_student_id = student_id
+	if _momo_status_lbl != null:
+		_momo_status_lbl.text = ""
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var ml: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	_refresh_contacts_panel(save_mgr, ml)
+
+func send_momotalk_reply(
+	student_id: String,
+	thread_id: String,
+	reply_id: String,
+	save_mgr_override: Node = null,
+	mod_loader_override: Node = null
+) -> Dictionary:
+	if student_id.is_empty() or thread_id.is_empty() or reply_id.is_empty():
+		return {"success": false, "reason": "INVALID_ARGS"}
+	var ml: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
+	var save_mgr: Node = save_mgr_override if save_mgr_override != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
+	var threads: Array[Dictionary] = _catalog.get_momotalk_threads(student_id, ml)
+	var chosen_reply: Dictionary = {}
+	for t in threads:
+		if str(t.get("id", "")) == thread_id:
+			var reps_var: Variant = t.get("replies", [])
+			if reps_var is Array:
+				for r in (reps_var as Array):
+					if r is Dictionary and str((r as Dictionary).get("id", "")) == reply_id:
+						chosen_reply = (r as Dictionary).duplicate(true)
+						break
+			break
+	if chosen_reply.is_empty():
+		return {"success": false, "reason": "REPLY_NOT_FOUND"}
+
+	var is_first: bool = true
+	if save_mgr != null and save_mgr.has_method(&"record_momotalk_reply"):
+		is_first = bool(save_mgr.call(&"record_momotalk_reply", student_id, thread_id, reply_id))
+
+	var exp_gain: int = 0
+	var base_exp: int = int(chosen_reply.get("bond_exp", 15))
+	var gated: bool = false
+	if is_first and base_exp > 0 and save_mgr != null:
+		var tracker := BondProgressTrackerScript.new()
+		tracker.event_bus = get_node_or_null("/root/EventBus") if is_inside_tree() else null
+		if save_mgr.has_method(&"hydrate_bond_tracker"):
+			save_mgr.call(&"hydrate_bond_tracker", tracker, student_id)
+		else:
+			tracker.seed_student_bond(student_id, 1, 0)
+		if tracker.is_bond_gate_locked(student_id):
+			gated = true
+		else:
+			tracker.add_bond_exp(student_id, base_exp)
+			exp_gain = base_exp
+			if save_mgr.has_method(&"sync_from_bond_tracker"):
+				save_mgr.call(&"sync_from_bond_tracker", tracker, student_id)
+
+	if _momo_status_lbl != null:
+		if not is_first:
+			_momo_status_lbl.text = "✓ Đã lưu câu trả lời."
+			_momo_status_lbl.modulate = Color(0.24, 0.36, 0.50)
+		elif gated:
+			_momo_status_lbl.text = "✓ Đã trả lời (Bond đang tạm khóa Gate — Hãy mở Bond Quest!)."
+			_momo_status_lbl.modulate = Color(0.86, 0.42, 0.12)
+		else:
+			_momo_status_lbl.text = "♥ Đã gửi tin nhắn MomoTalk! (+%d Bond EXP)" % exp_gain
+			_momo_status_lbl.modulate = Color(0.08, 0.55, 0.25)
+
+	momotalk_replied.emit(student_id, thread_id, reply_id)
+	_refresh_contacts_panel(save_mgr, ml)
+	return {
+		"success": true,
+		"is_first": is_first,
+		"exp_gain": exp_gain,
+		"gated": gated,
+		"student_reply": str(chosen_reply.get("student_reply", "")),
+	}
+
+func request_invite_student(student_id: String) -> void:
+	if student_id.is_empty():
+		return
+	var prof: Dictionary = _catalog.get_student_profile(student_id)
+	if _momo_status_lbl != null:
+		_momo_status_lbl.text = "📩 Đã gửi lời mời %s ghé Văn phòng Schale ngay hôm nay!" % str(prof.get("student_name", student_id))
+		_momo_status_lbl.modulate = Color(0.08, 0.48, 0.85)
+	invite_office_requested.emit(student_id)
+
+func _on_open_roster_pressed() -> void:
+	if is_open:
+		toggle()
+	student_info_requested.emit("")
+
+func _on_view_profile_pressed() -> void:
+	var target_sid: String = _selected_chat_student_id
+	if is_open:
+		toggle()
+	student_info_requested.emit(target_sid)
+
+func _on_invite_office_pressed() -> void:
+	request_invite_student(_selected_chat_student_id)
+
+func open_contacts_for_student(student_id: String, save_mgr_override: Node = null, mod_loader_override: Node = null) -> void:
+	if not student_id.is_empty():
+		_selected_chat_student_id = student_id
+		_highlighted_student_id = student_id
+	open_tab("CONTACTS")
+	if save_mgr_override != null or mod_loader_override != null:
+		var save_mgr: Node = save_mgr_override if save_mgr_override != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
+		var ml: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
+		_refresh_contacts_panel(save_mgr, ml)
 
 func select_bgm_track(track_id: String) -> void:
 	current_bgm_track = track_id
+	var cur_lbl := find_child("CurrentTrackLabel", true, false) as Label
+	if cur_lbl != null:
+		cur_lbl.text = "Đang phát: %s" % track_id
 	bgm_track_selected.emit(track_id)
 
 func request_fast_travel(zone_id: String) -> void:
 	fast_travel_requested.emit(zone_id)
+
+func _build_contacts_ui() -> void:
+	if _contacts_ui_built:
+		return
+	var contacts_panel := find_child("ContactsPanel", true, false) as PanelContainer
+	if contacts_panel == null:
+		return
+	_contacts_ui_built = true
+
+	var existing_momo_list := contacts_panel.find_child("MomoContactsListBox", true, false) as VBoxContainer
+	var existing_chat_msgs := contacts_panel.find_child("ChatMessagesBox", true, false) as VBoxContainer
+	var existing_replies := contacts_panel.find_child("ReplyOptionsBox", true, false) as VBoxContainer
+	if existing_momo_list != null and existing_chat_msgs != null and existing_replies != null:
+		_contacts_banner_lbl = contacts_panel.find_child("ContactsDiningBuffBanner", true, false) as Label
+		_momo_contacts_box = existing_momo_list
+		_chat_header_lbl = contacts_panel.find_child("ChatStudentTitleLabel", true, false) as Label
+		_chat_messages_box = existing_chat_msgs
+		_reply_options_box = existing_replies
+		_momo_status_lbl = contacts_panel.find_child("MomoStatusLabel", true, false) as Label
+		_invite_btn = contacts_panel.find_child("InviteOfficeButton", true, false) as Button
+		_view_profile_btn = contacts_panel.find_child("ViewProfileButton", true, false) as Button
+		if _invite_btn != null and not _invite_btn.pressed.is_connected(_on_invite_office_pressed):
+			_invite_btn.pressed.connect(_on_invite_office_pressed)
+		if _view_profile_btn != null and not _view_profile_btn.pressed.is_connected(_on_view_profile_pressed):
+			_view_profile_btn.pressed.connect(_on_view_profile_pressed)
+		return
+
+	var root_vbox := VBoxContainer.new()
+	root_vbox.name = "ContactsRoot"
+	root_vbox.add_theme_constant_override("separation", 8)
+	contacts_panel.add_child(root_vbox)
+
+	_contacts_banner_lbl = Label.new()
+	_contacts_banner_lbl.name = "ContactsDiningBuffBanner"
+	root_vbox.add_child(_contacts_banner_lbl)
+
+	var cols := HBoxContainer.new()
+	root_vbox.add_child(cols)
+	_momo_contacts_box = VBoxContainer.new()
+	_momo_contacts_box.name = "MomoContactsListBox"
+	cols.add_child(_momo_contacts_box)
+
+	var right_col := VBoxContainer.new()
+	cols.add_child(right_col)
+	_chat_header_lbl = Label.new()
+	_chat_header_lbl.name = "ChatStudentTitleLabel"
+	_invite_btn = Button.new()
+	_invite_btn.name = "InviteOfficeButton"
+	_invite_btn.pressed.connect(_on_invite_office_pressed)
+	_view_profile_btn = Button.new()
+	_view_profile_btn.name = "ViewProfileButton"
+	_view_profile_btn.pressed.connect(_on_view_profile_pressed)
+	_chat_messages_box = VBoxContainer.new()
+	_chat_messages_box.name = "ChatMessagesBox"
+	_momo_status_lbl = Label.new()
+	_momo_status_lbl.name = "MomoStatusLabel"
+	_reply_options_box = VBoxContainer.new()
+	_reply_options_box.name = "ReplyOptionsBox"
+	for n in [_chat_header_lbl, _invite_btn, _view_profile_btn, _chat_messages_box, _momo_status_lbl, _reply_options_box]:
+		right_col.add_child(n)
+
+func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node) -> void:
+	if not _contacts_ui_built:
+		_build_contacts_ui()
+	if not _contacts_ui_built:
+		return
+
+	if save_mgr != null and &"student_skins" in save_mgr:
+		var saved_skins_var: Variant = save_mgr.get(&"student_skins")
+		if saved_skins_var is Dictionary:
+			for k in (saved_skins_var as Dictionary).keys():
+				student_skins[str(k)] = str((saved_skins_var as Dictionary)[k])
+
+	if _contacts_banner_lbl != null:
+		if save_mgr != null and save_mgr.has_method(&"get_dining_buff"):
+			var buff_var: Variant = save_mgr.call(&"get_dining_buff", "")
+			if buff_var is Dictionary and bool((buff_var as Dictionary).get("active", false)):
+				_contacts_banner_lbl.text = "Dining Buff (1 trận): %s" % str((buff_var as Dictionary).get("label", ""))
+				_contacts_banner_lbl.modulate = Color(0.08, 0.55, 0.25)
+			else:
+				_contacts_banner_lbl.text = "Dining Buff: Chưa kích hoạt"
+				_contacts_banner_lbl.modulate = Color(0.24, 0.36, 0.50)
+		else:
+			_contacts_banner_lbl.text = "MomoTalk — Kênh liên lạc Học sinh"
+		_contacts_banner_lbl.tooltip_text = _contacts_banner_lbl.text
+
+	var tracker := BondProgressTrackerScript.new()
+	var ids: Array[String] = _catalog.get_all_student_ids(mod_loader)
+	if _selected_chat_student_id.is_empty() or not ids.has(_selected_chat_student_id):
+		if not ids.is_empty():
+			_selected_chat_student_id = ids[0]
+
+	_clear_box(_momo_contacts_box)
+	if _momo_contacts_box != null:
+		for sid in ids:
+			var prof: Dictionary = _catalog.get_student_profile(sid, mod_loader)
+			var lvl: int = _hydrate_student_level(tracker, save_mgr, sid)
+			var threads: Array[Dictionary] = _catalog.get_momotalk_threads(sid, mod_loader)
+			var has_unread: bool = false
+			for t in threads:
+				if int(t.get("unlock_bond_level", 1)) <= lvl:
+					var tid: String = str(t.get("id", ""))
+					var ans: String = str(save_mgr.call(&"get_momotalk_reply", sid, tid)) if (save_mgr != null and save_mgr.has_method(&"get_momotalk_reply")) else ""
+					if ans.is_empty():
+						has_unread = true
+						break
+			var btn := ItemRowPrefab.instantiate() as Button
+			if btn == null:
+				btn = Button.new()
+				btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			btn.name = "MomoContactBtn_%s" % sid
+			if sid == _selected_chat_student_id:
+				btn.theme_type_variation = &"SchaleAccentButton"
+			var unread_tag: String = "● " if has_unread else ""
+			var here_tag: String = " [VP]" if active_office_student_ids.has(sid) else ""
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.clip_text = true
+			btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			btn.text = "%s%s (Lv.%d)%s" % [unread_tag, str(prof.get("student_name", sid)), lvl, here_tag]
+			btn.tooltip_text = btn.text
+			var cap_sid: String = sid
+			btn.pressed.connect(func() -> void: select_momotalk_student(cap_sid), CONNECT_DEFERRED)
+			_momo_contacts_box.add_child(btn)
+
+	if _selected_chat_student_id.is_empty():
+		return
+
+	var sel_prof: Dictionary = _catalog.get_student_profile(_selected_chat_student_id, mod_loader)
+	var sel_lvl: int = _hydrate_student_level(tracker, save_mgr, _selected_chat_student_id)
+	var sel_here: bool = active_office_student_ids.has(_selected_chat_student_id)
+	if _chat_header_lbl != null:
+		_chat_header_lbl.text = "%s (%s)  •  Bond Lv.%d" % [
+			str(sel_prof.get("full_name", _selected_chat_student_id)),
+			str(sel_prof.get("club", "Schale")),
+			sel_lvl,
+		]
+		_chat_header_lbl.tooltip_text = _chat_header_lbl.text
+	if _invite_btn != null:
+		_invite_btn.disabled = sel_here
+		_invite_btn.text = "✓ Đang ở Văn phòng" if sel_here else "📩 Mời ghé Văn phòng"
+
+	_clear_box(_chat_messages_box)
+	_clear_box(_reply_options_box)
+	var pending_thread: Dictionary = {}
+	var sel_threads: Array[Dictionary] = _catalog.get_momotalk_threads(_selected_chat_student_id, mod_loader)
+	var s_short: String = str(sel_prof.get("student_name", _selected_chat_student_id))
+
+	if _chat_messages_box != null:
+		for t in sel_threads:
+			var req_lvl: int = int(t.get("unlock_bond_level", 1))
+			if req_lvl > sel_lvl:
+				continue
+			var tid: String = str(t.get("id", ""))
+			_add_chat_bubble(_chat_messages_box, s_short, str(t.get("student_message", "")), false)
+			var saved_rep_id: String = str(save_mgr.call(&"get_momotalk_reply", _selected_chat_student_id, tid)) if (save_mgr != null and save_mgr.has_method(&"get_momotalk_reply")) else ""
+			if not saved_rep_id.is_empty():
+				var reps_var: Variant = t.get("replies", [])
+				if reps_var is Array:
+					for r in (reps_var as Array):
+						if r is Dictionary and str((r as Dictionary).get("id", "")) == saved_rep_id:
+							_add_chat_bubble(_chat_messages_box, "Sensei", str((r as Dictionary).get("text", "")), true)
+							var s_follow: String = str((r as Dictionary).get("student_reply", ""))
+							if not s_follow.is_empty():
+								_add_chat_bubble(_chat_messages_box, s_short, s_follow, false)
+							break
+			elif pending_thread.is_empty():
+				pending_thread = t
+
+	if _reply_options_box != null:
+		if not pending_thread.is_empty():
+			var ptid: String = str(pending_thread.get("id", ""))
+			var p_reps_var: Variant = pending_thread.get("replies", [])
+			if p_reps_var is Array:
+				for r in (p_reps_var as Array):
+					if r is Dictionary:
+						var rep := r as Dictionary
+						var rid: String = str(rep.get("id", ""))
+						var rbtn := ItemRowPrefab.instantiate() as Button
+						if rbtn == null:
+							rbtn = Button.new()
+							rbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+						rbtn.name = "MomoReplyBtn_%s" % rid
+						rbtn.theme_type_variation = &"SchaleAccentButton"
+						rbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+						rbtn.clip_text = true
+						rbtn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+						rbtn.text = "Trả lời: %s (+%d EXP)" % [str(rep.get("text", "")), int(rep.get("bond_exp", 15))]
+						rbtn.tooltip_text = rbtn.text
+						var cap_s: String = _selected_chat_student_id
+						var cap_t: String = ptid
+						var cap_r: String = rid
+						rbtn.pressed.connect(func() -> void: send_momotalk_reply(cap_s, cap_t, cap_r), CONNECT_DEFERRED)
+						_reply_options_box.add_child(rbtn)
+		else:
+			var done_lbl := Label.new()
+			done_lbl.text = "✓ Đã trả lời toàn bộ tin nhắn đã mở khóa — Nâng Bond để mở câu chuyện mới!"
+			done_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			done_lbl.modulate = Color(0.28, 0.40, 0.54)
+			_reply_options_box.add_child(done_lbl)
+	_enforce_phone_frame_bounds()
+
+func _hydrate_student_level(tracker: Object, save_mgr: Node, sid: String) -> int:
+	if save_mgr != null and save_mgr.has_method(&"hydrate_bond_tracker"):
+		save_mgr.call(&"hydrate_bond_tracker", tracker, sid)
+		return int(tracker.call(&"get_bond_level", sid))
+	tracker.call(&"seed_student_bond", sid, 1, 0)
+	return 1
+
+func _add_chat_bubble(parent_box: VBoxContainer, speaker: String, message_text: String, is_sensei: bool) -> void:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.84, 0.94, 1.0, 0.98) if is_sensei else Color(0.98, 0.99, 1.0, 0.98)
+	sb.border_color = Color(0.09, 0.58, 0.96, 0.85) if is_sensei else Color(0.70, 0.80, 0.90, 0.90)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var lbl := Label.new()
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.custom_minimum_size = Vector2(40, 0)
+	lbl.text = "%s: %s" % [speaker, message_text]
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(lbl)
+	parent_box.add_child(panel)
+
+func _clear_box(box: Control) -> void:
+	if box == null:
+		return
+	for ch in box.get_children():
+		box.remove_child(ch)
+		ch.free()
 
 func _setup_tab_bar() -> void:
 	var tab_bar := find_child("TabBar", true, false) as TabBar
@@ -407,4 +899,16 @@ func _update_tab_panels() -> void:
 		var panel := find_child(panel_name, true, false) as Control
 		if panel != null:
 			panel.visible = (tab_key == active_tab)
+	_enforce_phone_frame_bounds()
 
+func _enforce_phone_frame_bounds() -> void:
+	var phone_frame := find_child("PhoneFrame", true, false) as Control
+	if phone_frame == null:
+		return
+	phone_frame.clip_contents = true
+	phone_frame.custom_minimum_size = Vector2(960.0, 580.0)
+	phone_frame.offset_left = -480.0
+	phone_frame.offset_top = -290.0
+	phone_frame.offset_right = 480.0
+	phone_frame.offset_bottom = 290.0
+	phone_frame.size = Vector2(960.0, 580.0)

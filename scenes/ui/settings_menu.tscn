@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="1_theme"]
+
 [sub_resource type="GDScript" id="GDScript_settings_menu"]
 script/source = "extends Control
 
@@ -71,6 +73,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("1_theme")
 script = SubResource("GDScript_settings_menu")
 
 [node name="Backdrop" type="ColorRect" parent="."]

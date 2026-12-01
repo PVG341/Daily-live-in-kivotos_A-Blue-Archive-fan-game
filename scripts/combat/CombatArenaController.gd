@@ -35,6 +35,8 @@ const ProgressionManagerScript := preload("res://scripts/core/ProgressionManager
 const MissionManagerScript := preload("res://scripts/core/MissionManager.gd")
 const QuestDataScript := preload("res://scripts/data/QuestData.gd")
 const SortieDispatchServiceScript := preload("res://scripts/combat/SortieDispatchService.gd")
+const BondProgressTrackerScript := preload("res://scripts/intimacy/BondProgressTracker.gd")
+const ModelAssetLoaderScript := preload("res://scripts/core/ModelAssetLoader.gd")
 
 const BOSS_AOE_INTERVAL: float = 4.5
 const EVENT_CHECK_INTERVAL: float = 5.0
@@ -101,6 +103,9 @@ var run_bosses_killed: int = 0
 var run_unlocked_cards: Array[String] = []
 var run_completed_quests: Array[String] = []
 var run_events_triggered: Array[String] = []
+var active_run_dining_buff: Dictionary = {}
+var run_bond_awards: Dictionary = {}
+var run_dining_buff_consumed: bool = false
 
 var current_room_info: CombatRoomDataScript = null
 var skill_preview_disc: Node3D = null
@@ -114,6 +119,7 @@ var room_elapsed_time: float = 0.0
 var _boss_aoe_timer: float = 2.5
 var _event_check_timer: float = 0.0
 var _unit_cooldowns: Dictionary = {}
+var _unit_moved_this_frame: Dictionary = {}
 var _unit_flank_memory: Dictionary = {}
 var _unit_nav_paths: Dictionary = {}
 var _unit_ai_cache: Dictionary = {}
@@ -386,9 +392,13 @@ func start_run(difficulty: int = -1) -> void:
 	run_unlocked_cards.clear()
 	run_completed_quests.clear()
 	run_events_triggered.clear()
+	active_run_dining_buff.clear()
+	run_bond_awards.clear()
+	run_dining_buff_consumed = false
 	_clear_artillery_strikes()
 	_third_party_units.clear()
 	_unit_cooldowns.clear()
+	_unit_moved_this_frame.clear()
 	_unit_nav_paths.clear()
 	_unit_ai_cache.clear()
 	_unit_last_status_tag.clear()
@@ -399,6 +409,12 @@ func start_run(difficulty: int = -1) -> void:
 	if progression_manager != null:
 		progression_manager.set_challenge_modifiers(active_run_config.get("challenge_modifiers", []))
 	_sync_progression_from_save()
+	var save_mgr_warm: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var warm_strikers: Array = active_run_config.get("striker_ids", [])
+	if warm_strikers.is_empty():
+		warm_strikers = ["hoshino", "shiroko", "serika", "hanae"]
+	var warm_specials: Array = active_run_config.get("special_ids", [])
+	ModelAssetLoaderScript.prewarm_combat_models(warm_strikers, warm_specials, true, save_mgr_warm)
 	card_manager.clear_session_buffs()
 	if combat_hud != null:
 		combat_hud.clear_hud()
@@ -484,6 +500,7 @@ func step_combat(delta: float) -> void:
 			)
 
 	# 2. Striker units AI & player orders
+	_unit_moved_this_frame.clear()
 	var living_enemies: Array = _get_living_enemies()
 	var living_strikers: Array = _get_living_strikers()
 
@@ -491,12 +508,14 @@ func step_combat(delta: float) -> void:
 		if striker == null or not is_instance_valid(striker) or not striker.is_alive:
 			continue
 		_tick_striker(striker, delta, living_strikers, living_enemies)
+		_sync_unit_locomotion_anim(striker)
 
 	# 3. Enemy units & Boss AoE patterns
 	for enemy in enemy_units:
 		if enemy == null or not is_instance_valid(enemy) or not enemy.is_alive:
 			continue
 		_tick_enemy(enemy, delta, living_strikers)
+		_sync_unit_locomotion_anim(enemy)
 
 		if enemy is BossUnitScript:
 			var boss := enemy as BossUnitScript
@@ -540,6 +559,35 @@ func step_combat(delta: float) -> void:
 	_update_tactical_2d_overlay()
 	if _get_living_strikers().is_empty() and not squad_units.is_empty():
 		_finish_run(false)
+
+func _get_unit_anim_ctrl(unit: Node) -> Node:
+	if unit == null or not is_instance_valid(unit):
+		return null
+	return unit.get_node_or_null("VisualRoot/FacingPivot/CustomChibiModel/ChibiAnimCtrl")
+
+func _sync_unit_locomotion_anim(unit: CombatUnitScript) -> void:
+	var ctrl := _get_unit_anim_ctrl(unit)
+	if ctrl != null and ctrl.has_method(&"update_combat_locomotion"):
+		var is_moving: bool = bool(_unit_moved_this_frame.get(unit.get_instance_id(), false))
+		ctrl.call(&"update_combat_locomotion", is_moving)
+
+func _trigger_unit_anim(unit: Node, cue: String) -> void:
+	var ctrl := _get_unit_anim_ctrl(unit)
+	if ctrl == null:
+		return
+	match cue:
+		"attack":
+			if ctrl.has_method(&"trigger_attack"):
+				ctrl.call(&"trigger_attack")
+		"ex":
+			if ctrl.has_method(&"trigger_ex_skill"):
+				ctrl.call(&"trigger_ex_skill")
+		"death":
+			if ctrl.has_method(&"trigger_death"):
+				ctrl.call(&"trigger_death")
+		"victory":
+			if ctrl.has_method(&"trigger_victory"):
+				ctrl.call(&"trigger_victory")
 
 ## Spawns a TelegraphedAoE from a BossUnit pattern and attaches red danger visuals.
 func spawn_boss_telegraphed_aoe(boss: BossUnitScript, target_pos: Vector3) -> TelegraphedAoEScript:
@@ -840,6 +888,12 @@ func _spawn_persistent_strikers() -> void:
 	if wanted_ids.is_empty():
 		wanted_ids = ["hoshino", "shiroko", "serika", "hanae"]
 
+	var save_mgr_spawn: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr_spawn != null and save_mgr_spawn.has_method(&"get_dining_buff"):
+		var global_buff_var: Variant = save_mgr_spawn.call(&"get_dining_buff", "")
+		if global_buff_var is Dictionary and bool((global_buff_var as Dictionary).get("active", false)):
+			active_run_dining_buff = (global_buff_var as Dictionary).duplicate(true)
+
 	var initial_hp_map: Dictionary = {}
 	for raw_id in wanted_ids:
 		if squad_units.size() >= 4:
@@ -913,6 +967,17 @@ func _spawn_persistent_strikers() -> void:
 				unit.max_hp = int(round(float(unit.max_hp) * stat_mult))
 				unit.current_hp = unit.max_hp
 				unit.atk = int(round(float(unit.atk) * stat_mult))
+		if save_mgr_spawn != null and save_mgr_spawn.has_method(&"get_dining_buff"):
+			var ubuff_var: Variant = save_mgr_spawn.call(&"get_dining_buff", sd.id)
+			if ubuff_var is Dictionary and bool((ubuff_var as Dictionary).get("active", false)):
+				var ubuff: Dictionary = ubuff_var
+				var hp_mult: float = maxf(1.0, float(ubuff.get("hp_mult", 1.0)))
+				var atk_mult: float = maxf(1.0, float(ubuff.get("atk_mult", 1.0)))
+				var def_mult: float = maxf(1.0, float(ubuff.get("def_mult", 1.0)))
+				unit.max_hp = int(round(float(unit.max_hp) * hp_mult))
+				unit.current_hp = unit.max_hp
+				unit.atk = int(round(float(unit.atk) * atk_mult))
+				unit.def = int(round(float(unit.def) * def_mult))
 		unit.weapon_class = wclass
 		unit.attack_cooldown = atk_cd
 		unit.projectile_speed = proj_speed
@@ -926,6 +991,12 @@ func _spawn_persistent_strikers() -> void:
 		proxy_factory.attach_unit_visuals(unit, sd.student_name, body_col, halo_col, 1.0, sd.attack_range)
 		if unit.frontal_shield_ratio > 0.0:
 			proxy_factory.attach_front_shield_visual(unit, 1.0, unit.facing_dir)
+		var skin_id: String = "default"
+		if save_mgr_spawn != null and save_mgr_spawn.has_method(&"get_student_skin"):
+			skin_id = str(save_mgr_spawn.call(&"get_student_skin", sd.id))
+		var striker_glb: Node3D = ModelAssetLoaderScript.instantiate_student_model(sd.id, skin_id, sd.student_name)
+		if striker_glb != null:
+			proxy_factory.attach_chibi_glb_visual(unit, striker_glb, 1.1, false, unit.facing_dir)
 		proxy_factory.update_unit_hp_label(unit, sd.student_name, unit.current_hp, unit.max_hp, false)
 		_bind_unit_hp_feedback(unit)
 		units_container.add_child(unit)
@@ -1104,6 +1175,9 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 		used_enemy_spawns.append(boss.position)
 		boss.patrol_origin = boss.position
 		proxy_factory.attach_unit_visuals(boss, "BOSS", Color(0.75, 0.15, 0.2), Color(1.0, 0.2, 0.2), 1.65)
+		var boss_glb: Node3D = ModelAssetLoaderScript.instantiate_enemy_model("BOSS", true)
+		if boss_glb != null:
+			proxy_factory.attach_chibi_glb_visual(boss, boss_glb, 1.45, true, boss.facing_dir)
 		proxy_factory.update_unit_hp_label(boss, "BOSS", boss.current_hp, boss.max_hp, true)
 		_bind_unit_hp_feedback(boss)
 		boss.unit_died.connect(_on_enemy_died)
@@ -1186,6 +1260,9 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 		proxy_factory.attach_unit_visuals(grunt, grunt.name, col, Color(1.0, 0.4, 0.3), base_scale, grunt.attack_range)
 		if attach_shield:
 			proxy_factory.attach_front_shield_visual(grunt, base_scale, grunt.facing_dir)
+		var enemy_glb: Node3D = ModelAssetLoaderScript.instantiate_enemy_model(grunt.enemy_type, false)
+		if enemy_glb != null:
+			proxy_factory.attach_chibi_glb_visual(grunt, enemy_glb, 1.08 * base_scale, true, grunt.facing_dir)
 		proxy_factory.update_unit_hp_label(grunt, grunt.name, grunt.current_hp, grunt.max_hp, true)
 		_bind_unit_hp_feedback(grunt)
 		grunt.unit_died.connect(_on_enemy_died)
@@ -1271,7 +1348,22 @@ func _on_enemy_died(unit: CombatUnitScript) -> void:
 	_invalidate_ai_cache()
 	run_enemies_killed += 1
 	if typeof(unit) == TYPE_OBJECT and is_instance_valid(unit):
-		unit.visible = false
+		var anim_ctrl := _get_unit_anim_ctrl(unit)
+		if anim_ctrl != null and unit.is_inside_tree():
+			_trigger_unit_anim(unit, "death")
+			for vn in ["VisualRoot/HPBar3D", "VisualRoot/HPBarLabel", "VisualRoot/TargetReticle", "VisualRoot/EnemyFactionRing", "VisualRoot/OrderStatusPillar"]:
+				var sub := unit.get_node_or_null(vn) as Node3D
+				if sub != null:
+					sub.visible = false
+			var col := unit.get_node_or_null("CollisionShape3D") as CollisionShape3D
+			if col != null:
+				col.disabled = true
+			unit.get_tree().create_timer(0.85).timeout.connect(func() -> void:
+				if is_instance_valid(unit):
+					unit.visible = false
+			)
+		else:
+			unit.visible = false
 		if commander_system != null and commander_system.priority_target == unit:
 			commander_system.set_priority_target(null)
 		if unit is BossUnitScript or (unit is EnemyUnitScript and (unit as EnemyUnitScript).enemy_type == "HIDDEN_BOSS"):
@@ -1344,6 +1436,8 @@ func _finish_run(victory: bool) -> void:
 	var diff_val: int = maxi(1, int(active_run_config.get("difficulty", 1)))
 
 	if victory:
+		for s in _get_living_strikers():
+			_trigger_unit_anim(s, "victory")
 		run_credits_earned = int(round(float(base_credits + run_enemies_killed * 40) * reward_mult))
 		run_collected_loot["schale_ration_pack"] = int(run_collected_loot.get("schale_ration_pack", 0)) + 1
 		run_collected_loot["crafting_material"] = int(run_collected_loot.get("crafting_material", 0)) + diff_val
@@ -1378,6 +1472,41 @@ func _finish_run(victory: bool) -> void:
 				save_mgr.call(&"add_inventory_item", str(item_id), int(run_collected_loot[item_id]))
 		if save_mgr.has_method(&"sync_from_progression"):
 			save_mgr.call(&"sync_from_progression", progression_manager, mission_manager)
+		if save_mgr.has_method(&"has_active_dining_buff") and bool(save_mgr.call(&"has_active_dining_buff")):
+			if active_run_dining_buff.is_empty() and save_mgr.has_method(&"get_dining_buff"):
+				var bsnap: Variant = save_mgr.call(&"get_dining_buff", "")
+				if bsnap is Dictionary and bool((bsnap as Dictionary).get("active", false)):
+					active_run_dining_buff = (bsnap as Dictionary).duplicate(true)
+			if save_mgr.has_method(&"consume_dining_buffs"):
+				save_mgr.call(&"consume_dining_buffs")
+				run_dining_buff_consumed = true
+		if victory:
+			var participant_ids: Array[String] = []
+			for u in squad_units:
+				if u != null and is_instance_valid(u) and u.unit_data != null and not u.unit_data.id.is_empty():
+					if not participant_ids.has(u.unit_data.id):
+						participant_ids.append(u.unit_data.id)
+			for sp in special_students:
+				if sp != null and not sp.id.is_empty() and not participant_ids.has(sp.id):
+					participant_ids.append(sp.id)
+			var btracker := BondProgressTrackerScript.new()
+			btracker.event_bus = get_node_or_null("/root/EventBus") if is_inside_tree() else null
+			for sid in participant_ids:
+				if save_mgr.has_method(&"hydrate_bond_tracker"):
+					save_mgr.call(&"hydrate_bond_tracker", btracker, sid)
+				var prev_lvl: int = btracker.get_bond_level(sid)
+				btracker.add_bond_exp(sid, 15)
+				var new_lvl: int = btracker.get_bond_level(sid)
+				var new_exp: int = btracker.get_bond_exp(sid)
+				if save_mgr.has_method(&"sync_from_bond_tracker"):
+					save_mgr.call(&"sync_from_bond_tracker", btracker, sid)
+				run_bond_awards[sid] = {
+					"exp_awarded": 15,
+					"prev_level": prev_lvl,
+					"new_level": new_lvl,
+					"new_exp": new_exp,
+					"locked_by_gate": btracker.is_bond_gate_locked(sid),
+				}
 		var summary := {
 			"mission_id": str(active_run_config.get("mission_id", "schale_patrol_normal")),
 			"mission_title": str(active_run_config.get("mission_title", "Tuần tra Schale")),
@@ -1389,6 +1518,9 @@ func _finish_run(victory: bool) -> void:
 			"loot": run_collected_loot.duplicate(true),
 			"unlocked_cards": run_unlocked_cards.duplicate(),
 			"completed_quests": run_completed_quests.duplicate(),
+			"dining_buff_used": active_run_dining_buff.duplicate(true),
+			"dining_buff_consumed": run_dining_buff_consumed,
+			"bond_awards": run_bond_awards.duplicate(true),
 		}
 		save_mgr.set(&"last_combat_summary", summary)
 		if DisplayServer.get_name() != "headless" and save_mgr.has_method(&"save_game"):
@@ -1421,6 +1553,23 @@ func _finish_run(victory: bool) -> void:
 				sum_lines.append("Mở khóa Thẻ: %s" % ", ".join(run_unlocked_cards))
 			if not run_completed_quests.is_empty():
 				sum_lines.append("Hoàn thành Quest: %s" % ", ".join(run_completed_quests))
+			if not active_run_dining_buff.is_empty():
+				sum_lines.append("Dining Buff: %s%s" % [
+					str(active_run_dining_buff.get("label", "Bữa ăn Schale")),
+					" (Đã dùng)" if run_dining_buff_consumed else "",
+				])
+			if not run_bond_awards.is_empty():
+				var bond_parts: PackedStringArray = []
+				for bsid in run_bond_awards:
+					var binfo: Dictionary = run_bond_awards[bsid]
+					var gmark: String = " [Khóa Gate]" if bool(binfo.get("locked_by_gate", false)) else ""
+					bond_parts.append("%s Lv.%d (+%d EXP%s)" % [
+						str(bsid),
+						int(binfo.get("new_level", 1)),
+						int(binfo.get("exp_awarded", 15)),
+						gmark,
+					])
+				sum_lines.append("Thân mật (+Bond): %s" % ", ".join(bond_parts))
 			sum_lbl.text = "\n".join(sum_lines)
 		result_panel.visible = true
 
@@ -1576,6 +1725,7 @@ func _fire_striker_shot(striker: CombatUnitScript, enemy: CombatUnitScript, uid:
 	if striker.is_holding_fire:
 		return
 	striker.update_facing_toward(enemy.position)
+	_trigger_unit_anim(striker, "attack")
 	var dmg: int = striker.damage_resolver.calculate_damage(striker, enemy, card_manager.get_active_buffs())
 	var def_mult: float = float(_get_terrain_mods(enemy.position).get("damage_taken_multiplier", 1.0))
 	dmg = maxi(1, int(round(float(dmg) * def_mult)))
@@ -1626,6 +1776,7 @@ func _fire_freeshot_shell(striker: CombatUnitScript, impact_pos: Vector3, uid: i
 	if striker.is_holding_fire:
 		return
 	striker.update_facing_toward(impact_pos)
+	_trigger_unit_anim(striker, "attack")
 	var splash_rad: float = maxf(2.2, striker.basic_aoe_radius)
 	var origin_pt: Vector3 = striker.position + Vector3(0.0, 0.7, 0.0)
 	var target_pt: Vector3 = impact_pos + Vector3(0.0, 0.2, 0.0)
@@ -1785,6 +1936,7 @@ func _tick_enemy(enemy: EnemyUnitScript, delta: float, allies: Array) -> void:
 		var impact_est: Vector3 = ally.position + Vector3(0.0, 0.7, 0.0)
 		var proj_speed: float = enemy.projectile_speed if enemy.projectile_speed > 0.0 else 18.0
 		projectile_manager.spawn_projectile(muzzle_pos, impact_est, proj_speed, dmg, enemy, ally, enemy.penetration_power, enemy.wall_damage)
+		_trigger_unit_anim(enemy, "attack")
 		var atk_cd: float = enemy.attack_cooldown if enemy.attack_cooldown > 0.0 else ENEMY_ATTACK_COOLDOWN
 		_unit_cooldowns[uid] = atk_cd
 		if feel_manager != null:
@@ -2081,6 +2233,7 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 		2.27 * side_sign, -2.27 * side_sign,
 		2.79 * side_sign, -2.79 * side_sign,
 	]
+	var prev_pos_xz := Vector2(unit.position.x, unit.position.z)
 	var moved: bool = false
 	for ang in test_angles:
 		var rot_dir: Vector3 = dir.rotated(Vector3.UP, ang)
@@ -2102,6 +2255,11 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 			if step_clear:
 				unit.position = cand
 				break
+
+	var moved_delta := Vector2(unit.position.x, unit.position.z) - prev_pos_xz
+	if moved_delta.length_squared() > 0.000025:
+		_unit_moved_this_frame[uid] = true
+		unit.update_facing_toward(unit.position + Vector3(moved_delta.x, 0.0, moved_delta.y))
 
 	var new_elev: float = float(_get_terrain_mods(unit.position).get("elevation_offset", 0.0))
 	unit.position.y = lerpf(unit.position.y, new_elev, minf(1.0, delta * 10.0))
@@ -2416,6 +2574,9 @@ func _resolve_random_event(evt: Dictionary) -> void:
 		hb.patrol_origin = hb.position
 		proxy_factory.attach_unit_visuals(hb, "HIDDEN BOSS", Color(0.85, 0.25, 0.65), Color(1.0, 0.72, 0.2), 1.35, hb.attack_range)
 		proxy_factory.attach_front_shield_visual(hb, 1.35, hb.facing_dir)
+		var hb_glb: Node3D = ModelAssetLoaderScript.instantiate_enemy_model("HIDDEN_BOSS", true)
+		if hb_glb != null:
+			proxy_factory.attach_chibi_glb_visual(hb, hb_glb, 1.30, true, hb.facing_dir)
 		proxy_factory.update_unit_hp_label(hb, "HIDDEN BOSS", hb.current_hp, hb.max_hp, true)
 		_bind_unit_hp_feedback(hb)
 		hb.unit_died.connect(_on_enemy_died)
@@ -2455,6 +2616,9 @@ func _resolve_random_event(evt: Dictionary) -> void:
 			tp.patrol_origin = tp.position
 			tp_origin = tp.position
 			proxy_factory.attach_unit_visuals(tp, "PHE THỨ 3", Color(0.95, 0.65, 0.15), Color(1.0, 0.85, 0.25), 0.98, tp.attack_range)
+			var tp_glb: Node3D = ModelAssetLoaderScript.instantiate_enemy_model("THIRD_PARTY", false)
+			if tp_glb != null:
+				proxy_factory.attach_chibi_glb_visual(tp, tp_glb, 1.08, true, tp.facing_dir)
 			proxy_factory.update_unit_hp_label(tp, "PHE THỨ 3", tp.current_hp, tp.max_hp, true)
 			_bind_unit_hp_feedback(tp)
 			tp.unit_died.connect(_on_enemy_died)
@@ -2525,6 +2689,7 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 		return
 	if caster_unit != null and caster_unit.is_alive:
 		caster_unit.update_facing_toward(target_pos)
+		_trigger_unit_anim(caster_unit, "ex")
 	var caster_origin: Vector3 = _get_skill_caster_origin(skill)
 	if skill.effect_type == "HEAL":
 		for unit in _get_living_strikers():
@@ -2755,6 +2920,7 @@ func _on_striker_died(unit: CombatUnitScript) -> void:
 	_invalidate_ai_cache()
 	if unit == null or not is_instance_valid(unit):
 		return
+	_trigger_unit_anim(unit, "death")
 	if selection_manager != null:
 		selection_manager.deselect_unit(unit)
 	if commander_system != null:

@@ -2,6 +2,8 @@
 class_name ChibiProxyFactory
 extends RefCounted
 
+const ChibiAnimScript := preload("res://scripts/combat/ChibiAnimationController.gd")
+
 ## Builds lightweight Chibi-proportioned 3D proxy visuals, Halo, SelectionRing, AttackRangeRing, TargetReticle, OrderStatusPillar, and 3D HP label on unit.
 func attach_unit_visuals(
 	unit: Node3D,
@@ -244,6 +246,78 @@ func attach_front_shield_visual(unit: Node3D, scale_factor: float = 1.0, facing:
 	shield_inst.mesh = shield_mesh
 	shield_inst.position = Vector3(0.0, 0.55 * scale_factor, 0.55 * scale_factor)
 	pivot.add_child(shield_inst)
+
+## Attaches an imported .glb Chibi model inside VisualRoot/FacingPivot, hides Proxy meshes (preserving FrontShieldMesh in tree), and initializes ChibiAnimationController.
+func attach_chibi_glb_visual(
+	unit: Node3D,
+	model_instance: Node3D,
+	scale_factor: float = 1.1,
+	is_enemy: bool = false,
+	facing: Vector3 = Vector3(0.0, 0.0, 1.0)
+) -> Node:
+	if unit == null or not is_instance_valid(unit) or model_instance == null:
+		return null
+	var vis_root := unit.get_node_or_null("VisualRoot") as Node3D
+	if vis_root == null:
+		vis_root = Node3D.new()
+		vis_root.name = "VisualRoot"
+		unit.add_child(vis_root)
+	var pivot := vis_root.get_node_or_null("FacingPivot") as Node3D
+	if pivot == null:
+		pivot = Node3D.new()
+		pivot.name = "FacingPivot"
+		vis_root.add_child(pivot)
+	var f_xz := Vector2(facing.x, facing.z)
+	if f_xz.length() > 0.01:
+		var fn: Vector2 = f_xz.normalized()
+		pivot.rotation.y = atan2(fn.x, fn.y)
+
+	var prev := pivot.get_node_or_null("CustomChibiModel")
+	if prev != null:
+		if prev.get_parent() != null:
+			prev.get_parent().remove_child(prev)
+		prev.free()
+
+	model_instance.name = "CustomChibiModel"
+	model_instance.scale = Vector3.ONE * scale_factor
+	pivot.add_child(model_instance)
+
+	var ctrl := ChibiAnimScript.new()
+	ctrl.name = "ChibiAnimCtrl"
+	model_instance.add_child(ctrl)
+	ctrl.update_combat_locomotion(false)
+
+	for mesh_name in ["BodyMesh", "HeadMesh", "HaloMesh"]:
+		var m := vis_root.get_node_or_null(mesh_name) as Node3D
+		if m != null:
+			m.visible = false
+	var shield_mesh := pivot.get_node_or_null("FrontShieldMesh") as Node3D
+	if shield_mesh != null:
+		shield_mesh.visible = false
+
+	var hp_bar := vis_root.get_node_or_null("HPBar3D") as Node3D
+	if hp_bar != null:
+		hp_bar.position.y = maxf(hp_bar.position.y, 1.38 * scale_factor)
+	var hp_lbl := vis_root.get_node_or_null("HPBarLabel") as Node3D
+	if hp_lbl != null:
+		hp_lbl.position.y = maxf(hp_lbl.position.y, 1.62 * scale_factor)
+
+	if is_enemy and vis_root.get_node_or_null("EnemyFactionRing") == null:
+		var ring_inst := MeshInstance3D.new()
+		ring_inst.name = "EnemyFactionRing"
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = 0.40 * scale_factor
+		ring_mesh.outer_radius = 0.50 * scale_factor
+		var ring_mat := StandardMaterial3D.new()
+		ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring_mat.albedo_color = Color(1.0, 0.22, 0.25, 0.82)
+		ring_mesh.material = ring_mat
+		ring_inst.mesh = ring_mesh
+		ring_inst.position = Vector3(0.0, 0.025, 0.0)
+		vis_root.add_child(ring_inst)
+
+	return ctrl
 
 ## Toggles the ground RTS selection ring and attack range ring visibility on a unit.
 func set_unit_selected(unit: Node3D, selected: bool, show_range: bool = true) -> void:

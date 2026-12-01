@@ -31,6 +31,8 @@ var head_pivot: Node3D
 var proximity_area: Area3D
 
 var is_sitting: bool = false
+var interaction_locked: bool = false
+var camera_look_locked: bool = false
 var active_chair: SittableChair = null
 var _pre_sit_position: Vector3 = Vector3.ZERO
 var _current_interactable: Object = null
@@ -55,6 +57,8 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
+	if interaction_locked or camera_look_locked:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		if head_pivot:
@@ -71,10 +75,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_interact()
 
 func _physics_process(delta: float) -> void:
+	if interaction_locked:
+		velocity = Vector3.ZERO
+		if is_sitting and active_chair != null and is_instance_valid(active_chair):
+			if is_inside_tree():
+				global_position = active_chair.get_seat_world_position()
+			else:
+				position = active_chair.get_seat_world_position()
+		return
 	if is_sitting:
 		if active_chair == null or not is_instance_valid(active_chair):
 			stand_up()
-		elif Input.is_action_just_pressed(&"jump") and (DisplayServer.get_name() == "headless" or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		elif not camera_look_locked and Input.is_action_just_pressed(&"jump") and (DisplayServer.get_name() == "headless" or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 			stand_up()
 		else:
 			if is_inside_tree():
@@ -82,12 +94,13 @@ func _physics_process(delta: float) -> void:
 			else:
 				position = active_chair.get_seat_world_position()
 			velocity = Vector3.ZERO
-			_update_interactable_focus()
+			if not camera_look_locked:
+				_update_interactable_focus()
 			return
 
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
-	elif Input.is_action_just_pressed(&"jump"):
+	elif not camera_look_locked and Input.is_action_just_pressed(&"jump"):
 		velocity.y = jump_velocity
 
 	var input_dir := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
@@ -97,7 +110,8 @@ func _physics_process(delta: float) -> void:
 	velocity.z = desired.z
 
 	move_and_slide()
-	_update_interactable_focus()
+	if not camera_look_locked:
+		_update_interactable_focus()
 
 func toggle_camera_mode() -> int:
 	_cache_nodes()
@@ -278,6 +292,22 @@ func _sync_cameras() -> void:
 	if tps_camera:
 		tps_camera.current = not fps_active
 
+func get_active_camera() -> Camera3D:
+	_cache_nodes()
+	if camera_state != null and camera_state.is_fps():
+		return fps_camera if fps_camera != null else tps_camera
+	return tps_camera if tps_camera != null else fps_camera
+
+func set_cameras_current(enabled: bool) -> void:
+	_cache_nodes()
+	if enabled:
+		_sync_cameras()
+	else:
+		if fps_camera != null:
+			fps_camera.current = false
+		if tps_camera != null:
+			tps_camera.current = false
+
 func _restore_camera_mode() -> void:
 	if not is_inside_tree():
 		return
@@ -293,6 +323,7 @@ func _restore_camera_mode() -> void:
 
 func _exit_tree() -> void:
 	is_sitting = false
+	camera_look_locked = false
 	active_chair = null
 	_current_interactable = null
 	var sm := get_node_or_null("/root/SettingsManager")

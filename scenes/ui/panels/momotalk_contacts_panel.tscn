@@ -1,0 +1,138 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="1_theme"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_momotalk.svg" id="2_momo"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_skin.svg" id="3_profile"]
+
+[node name="ContactsPanel" type="PanelContainer"]
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme = ExtResource("1_theme")
+
+[node name="ContactsRoot" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderRow" type="HBoxContainer" parent="ContactsRoot"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MomoIcon" type="TextureRect" parent="ContactsRoot/HeaderRow"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("2_momo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ContactsHeaderLabel" type="Label" parent="ContactsRoot/HeaderRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 18
+text = "MomoTalk — Tin nhắn & Lịch hẹn Schale"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="ContactsDiningBuffBanner" type="Label" parent="ContactsRoot/HeaderRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_size = 12
+text = "Dining Buff: Chưa kích hoạt"
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="MomoColumns" type="HBoxContainer" parent="ContactsRoot"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="MomoLeftCard" type="PanelContainer" parent="ContactsRoot/MomoColumns"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"SchaleSubCard"
+
+[node name="LeftVBox" type="VBoxContainer" parent="ContactsRoot/MomoColumns/MomoLeftCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MomoListTitle" type="Label" parent="ContactsRoot/MomoColumns/MomoLeftCard/LeftVBox"]
+layout_mode = 2
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 14
+text = "Hộp thư Học sinh"
+
+[node name="MomoListScroll" type="ScrollContainer" parent="ContactsRoot/MomoColumns/MomoLeftCard/LeftVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="MomoContactsListBox" type="VBoxContainer" parent="ContactsRoot/MomoColumns/MomoLeftCard/LeftVBox/MomoListScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="MomoChatCard" type="PanelContainer" parent="ContactsRoot/MomoColumns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_type_variation = &"SchaleSubCard"
+
+[node name="MomoChatColumn" type="VBoxContainer" parent="ContactsRoot/MomoColumns/MomoChatCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChatHeaderRow" type="HBoxContainer" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChatStudentTitleLabel" type="Label" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn/ChatHeaderRow"]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_size = 18
+text = "MomoTalk"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="InviteOfficeButton" type="Button" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn/ChatHeaderRow"]
+custom_minimum_size = Vector2(168, 34)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "📩 Mời ghé Văn phòng"
+
+[node name="ViewProfileButton" type="Button" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn/ChatHeaderRow"]
+custom_minimum_size = Vector2(96, 34)
+layout_mode = 2
+icon = ExtResource("3_profile")
+expand_icon = true
+text = "Hồ sơ"
+
+[node name="ChatDivider" type="HSeparator" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn"]
+layout_mode = 2
+
+[node name="ChatScroll" type="ScrollContainer" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ChatMessagesBox" type="VBoxContainer" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn/ChatScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="MomoStatusLabel" type="Label" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn"]
+layout_mode = 2
+theme_override_font_size = 13
+text = ""
+autowrap_mode = 3
+
+[node name="ReplyOptionsBox" type="VBoxContainer" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn"]
+layout_mode = 2
+theme_override_constants/separation = 6
