@@ -34,6 +34,7 @@ func advance_day() -> void:
 	current_ap = max_ap
 	_emit_ap_changed()
 	_emit_day_advanced(false)
+	_emit_time_changed()
 
 func advance_time(hours: float) -> void:
 	if hours <= 0.0:
@@ -50,6 +51,7 @@ func advance_time(hours: float) -> void:
 		_force_sleep()
 	else:
 		current_hour = fmod(current_hour + hours, 24.0)
+		_emit_time_changed()
 
 func _force_sleep() -> void:
 	current_day += 1
@@ -57,6 +59,7 @@ func _force_sleep() -> void:
 	current_ap = int(max_ap * FATIGUE_PENALTY_RATIO)
 	_emit_ap_changed()
 	_emit_day_advanced(true)
+	_emit_time_changed()
 
 func _time_since_morning(h: float) -> float:
 	if h >= WAKE_UP_HOUR:
@@ -96,3 +99,26 @@ func _emit_day_advanced(fatigue_penalty: bool) -> void:
 	var bus = _get_event_bus()
 	if bus and bus.has_signal("day_advanced"):
 		bus.day_advanced.emit(current_day, fatigue_penalty)
+
+func _emit_time_changed() -> void:
+	var bus = _get_event_bus()
+	if bus and bus.has_signal("time_changed"):
+		bus.time_changed.emit(current_hour, get_time_of_day())
+
+func format_clock_string(hour_override: float = -1.0, tod_override: String = "") -> String:
+	var h_val: float = hour_override if hour_override >= 0.0 else current_hour
+	var wrapped_h: float = fposmod(h_val, 24.0)
+	var hh: int = int(floor(wrapped_h)) % 24
+	var mm: int = int(round((wrapped_h - floor(wrapped_h)) * 60.0)) % 60
+	var tod: String = tod_override if not tod_override.is_empty() else get_time_of_day()
+	var vn_period: String = "Sáng"
+	match tod:
+		"MORNING":
+			vn_period = "Sáng"
+		"AFTERNOON":
+			vn_period = "Chiều"
+		"EVENING":
+			vn_period = "Tối"
+		"NIGHT":
+			vn_period = "Khuya"
+	return "%02d:%02d • %s" % [hh, mm, vn_period]

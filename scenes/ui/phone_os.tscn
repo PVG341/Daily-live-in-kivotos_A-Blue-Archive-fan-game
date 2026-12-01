@@ -74,6 +74,12 @@ text = "SCHALE TABLET OS  //  TRẠM TÁC CHIẾN & MOMOTALK"
 clip_text = true
 text_overrun_behavior = 3
 
+[node name="OpenShittimButton" type="Button" parent="PhoneFrame/VBoxContainer/TabletHeader"]
+custom_minimum_size = Vector2(150, 34)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "✦ Shittim Chest"
+
 [node name="OpenRosterButton" type="Button" parent="PhoneFrame/VBoxContainer/TabletHeader"]
 custom_minimum_size = Vector2(150, 34)
 layout_mode = 2
@@ -165,4 +171,34 @@ text = "♪ Unwelcome School"
 [node name="TrackLuminousButton" type="Button" parent="PhoneFrame/VBoxContainer/BGMPanel/BGMVBox"]
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-text = "♪ Luminous Memory"
+text = "♪ Luminous Memory (Blue Sky Classroom)"
+
+[node name="BGMControlsRow" type="HBoxContainer" parent="PhoneFrame/VBoxContainer/BGMPanel/BGMVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="StopBGMButton" type="Button" parent="PhoneFrame/VBoxContainer/BGMPanel/BGMVBox/BGMControlsRow"]
+custom_minimum_size = Vector2(160, 34)
+layout_mode = 2
+text = "■ Tạm dừng Nhạc"
+
+[node name="RescanBGMButton" type="Button" parent="PhoneFrame/VBoxContainer/BGMPanel/BGMVBox/BGMControlsRow"]
+custom_minimum_size = Vector2(220, 34)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "↻ Quét thư mục mods/audio/bgm/"
+
+[node name="ModBGMHeader" type="Label" parent="PhoneFrame/VBoxContainer/BGMPanel/BGMVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.34, 0.52, 1)
+text = "Nhạc ngoài từ người chơi (mods/audio/bgm/*.ogg, .mp3, .wav):"
+
+[node name="ModBGMScroll" type="ScrollContainer" parent="PhoneFrame/VBoxContainer/BGMPanel/BGMVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ModBGMBox" type="VBoxContainer" parent="PhoneFrame/VBoxContainer/BGMPanel/BGMVBox/ModBGMScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

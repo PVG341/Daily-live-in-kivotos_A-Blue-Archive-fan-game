@@ -12,6 +12,16 @@ const ModelAssetLoaderScript := preload("res://scripts/core/ModelAssetLoader.gd"
 const DisclaimerOverlayScene := preload("res://scenes/ui/disclaimer_overlay.tscn")
 const InteractionOverlayScene := preload("res://scenes/ui/student_interaction_overlay.tscn")
 const StudentRosterScene := preload("res://scenes/ui/student_roster_menu.tscn")
+const HubStationInteractableScript := preload("res://scripts/hub/HubStationInteractable.gd")
+const HubLightingControllerScript := preload("res://scripts/hub/HubLightingController.gd")
+const OfficeDecorationControllerScript := preload("res://scripts/hub/OfficeDecorationController.gd")
+const FurnitureMeshFactoryScript := preload("res://scripts/hub/FurnitureMeshFactory.gd")
+const SupplyShopScene := preload("res://scenes/ui/supply_shop_overlay.tscn")
+const FurnitureCraftingScene := preload("res://scenes/ui/furniture_crafting_overlay.tscn")
+const OfficeBuildScene := preload("res://scenes/ui/office_build_overlay.tscn")
+const RestSofaScene := preload("res://scenes/ui/rest_sofa_overlay.tscn")
+const Angel24ClerkNPCScript := preload("res://scripts/hub/Angel24ClerkNPC.gd")
+const ClerkInteractionOverlayScene := preload("res://scenes/ui/clerk_interaction_overlay.tscn")
 
 @export var hud_path: NodePath
 @export var sensei_path: NodePath
@@ -32,7 +42,18 @@ var mission_terminal: InteractableBase = null
 var interaction_overlay: Control = null
 var student_roster: Control = null
 var disclaimer_overlay: Control = null
+var supply_shop_overlay: Control = null
+var furniture_crafting_overlay: Control = null
+var office_build_overlay: Control = null
+var rest_sofa_overlay: Control = null
+var clerk_interaction_overlay: Control = null
 var cooking_station: Node = null
+var lighting_controller: HubLightingControllerScript = null
+var decoration_controller: OfficeDecorationControllerScript = null
+var shop_station: InteractableBase = null
+var angel24_clerk: InteractableBase = null
+var crafting_station: InteractableBase = null
+var rest_sofa_station: InteractableBase = null
 var visitor_spawner := VisitorSpawnerScript.new()
 var _sortie_service := SortieDispatchServiceScript.new()
 var _catalog := StudentCatalogServiceScript.new()
@@ -42,6 +63,17 @@ var last_visitor_result: Dictionary = {}
 var _overlay_layer: CanvasLayer = null
 var _roster_layer: CanvasLayer = null
 var _disclaimer_layer: CanvasLayer = null
+var _shop_layer: CanvasLayer = null
+var _crafting_layer: CanvasLayer = null
+var _build_layer: CanvasLayer = null
+var _rest_layer: CanvasLayer = null
+var _clerk_layer: CanvasLayer = null
+var _saved_hub_pos: Vector3 = Vector3.ZERO
+var _saved_hub_rot_y: float = 0.0
+var _has_saved_hub_transform: bool = false
+var _saved_hub_world_env: Environment = null
+var _stashed_hub_env: bool = false
+var _shittim_signals_connected: bool = false
 var _interaction_cam: Camera3D = null
 var _cam_tween: Tween = null
 var _active_interact_npc: Node = null
@@ -59,34 +91,46 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_resolve_nodes()
 	_ensure_mission_terminal()
+	_ensure_lighting_controller()
+	_ensure_decoration_controller()
+	_ensure_hub_stations()
 	_ensure_interaction_overlay()
 	_ensure_student_roster()
+	_ensure_phase3c_overlays()
 	_ensure_disclaimer_overlay()
 	if DisplayServer.get_name() != "headless":
 		var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 		if save_mgr != null and save_mgr.has_method(&"grant_starter_pack_if_needed"):
 			save_mgr.call(&"grant_starter_pack_if_needed")
+	if decoration_controller != null:
+		decoration_controller.rebuild_from_save()
 	refresh_office_visitors()
+	_sync_lighting_and_clock(true)
 	_connect_signals()
 	if settings_menu != null:
 		settings_menu.visible = false
 	if mod_manager != null:
 		mod_manager.visible = false
 	_sync_mouse_mode()
+	if DisplayServer.get_name() != "headless":
+		var audio_mgr := get_node_or_null("/root/AudioManager")
+		if audio_mgr != null and audio_mgr.has_method(&"play_bgm") and not bool(audio_mgr.get(&"is_bgm_playing")):
+			var initial_track: String = phone_os.current_bgm_track if phone_os != null else "Constant Moderato"
+			audio_mgr.call(&"play_bgm", initial_track)
 
 func _process(delta: float) -> void:
 	if _is_exiting_inworld_cam:
 		_step_inworld_camera_exit(delta)
 		return
+	var student_talk_open: bool = (interaction_overlay != null and is_instance_valid(interaction_overlay) and bool(interaction_overlay.get(&"is_open")))
+	var clerk_talk_open: bool = (clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and bool(clerk_interaction_overlay.get(&"is_open")))
 	if (
 		_interaction_cam != null
 		and is_instance_valid(_interaction_cam)
 		and _interaction_cam.current
 		and not _inworld_closeup_active
 		and (_cam_tween == null or not is_instance_valid(_cam_tween) or not _cam_tween.is_running())
-		and interaction_overlay != null
-		and is_instance_valid(interaction_overlay)
-		and bool(interaction_overlay.get(&"is_open"))
+		and (student_talk_open or clerk_talk_open)
 		and _active_interact_npc != null
 		and is_instance_valid(_active_interact_npc)
 		and sensei != null
@@ -97,7 +141,8 @@ func _process(delta: float) -> void:
 		if n3 != null:
 			var n_pos: Vector3 = n3.global_position if n3.is_inside_tree() else n3.position
 			var xz_dist: float = Vector2(s_pos.x - n_pos.x, s_pos.z - n_pos.z).length()
-			var walk_away_dist: float = float(interaction_overlay.get(&"walk_away_distance")) if &"walk_away_distance" in interaction_overlay else 3.2
+			var active_ov: Control = interaction_overlay if student_talk_open else clerk_interaction_overlay
+			var walk_away_dist: float = float(active_ov.get(&"walk_away_distance")) if &"walk_away_distance" in active_ov else 3.2
 			var retreat_t: float = clampf((xz_dist - 1.85) / maxf(0.4, walk_away_dist - 1.85), 0.0, 1.0)
 			var src_cam: Camera3D = sensei.get_active_camera() if sensei.has_method(&"get_active_camera") else null
 			if src_cam != null and is_instance_valid(src_cam) and src_cam.is_inside_tree() and _interaction_cam.is_inside_tree():
@@ -108,6 +153,9 @@ func _process(delta: float) -> void:
 				_interaction_cam.fov = lerpf(_interaction_cam.fov, blend_target_fov, weight)
 
 func _exit_tree() -> void:
+	_restore_hub_environment()
+	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
+		decoration_controller.exit_build_mode(sensei)
 	_exit_inworld_camera(true)
 	_disconnect_signals()
 
@@ -123,6 +171,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_handle_toggle_phone()
 		KEY_U:
 			_handle_toggle_student_roster()
+		KEY_B:
+			_handle_toggle_build_mode()
 		KEY_F1:
 			_handle_toggle_shittim_chest()
 
@@ -134,6 +184,21 @@ func _handle_escape() -> void:
 		return
 	if mod_manager != null and mod_manager.visible:
 		mod_manager.visible = false
+		_sync_mouse_mode()
+		return
+	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
+		_exit_build_mode_and_ui()
+		return
+	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")):
+		supply_shop_overlay.call(&"close_shop")
+		_sync_mouse_mode()
+		return
+	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")):
+		furniture_crafting_overlay.call(&"close_crafting")
+		_sync_mouse_mode()
+		return
+	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")):
+		rest_sofa_overlay.call(&"close_rest_menu")
 		_sync_mouse_mode()
 		return
 	if cooking_station != null and is_instance_valid(cooking_station) and (&"is_cooking_active" in cooking_station and cooking_station.get(&"is_cooking_active") == true):
@@ -153,24 +218,53 @@ func _handle_escape() -> void:
 			interaction_overlay.call(&"close_overlay")
 		_sync_mouse_mode()
 		return
+	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and bool(clerk_interaction_overlay.get(&"is_open")):
+		clerk_interaction_overlay.call(&"close_overlay")
+		_sync_mouse_mode()
+		return
 	if phone_os != null and phone_os.is_open:
 		phone_os.toggle()
+		_sync_mouse_mode()
+		return
+	if shittim_chest != null and shittim_chest.is_loaded:
+		shittim_chest.exit_space()
 		_sync_mouse_mode()
 		return
 	if pause_menu != null:
 		pause_menu.toggle_pause()
 		_sync_mouse_mode()
 
-func _handle_toggle_phone() -> void:
+func _is_blocking_modal_open() -> bool:
 	if disclaimer_overlay != null and is_instance_valid(disclaimer_overlay) and disclaimer_overlay.visible:
-		return
-	if cooking_station != null and is_instance_valid(cooking_station) and (&"is_cooking_active" in cooking_station and cooking_station.get(&"is_cooking_active") == true):
-		return
+		return true
 	if pause_menu != null and pause_menu.is_paused:
-		return
+		return true
+	if settings_menu != null and settings_menu.visible:
+		return true
+	if mod_manager != null and mod_manager.visible:
+		return true
+	if cooking_station != null and is_instance_valid(cooking_station) and (&"is_cooking_active" in cooking_station and cooking_station.get(&"is_cooking_active") == true):
+		return true
 	if student_roster != null and is_instance_valid(student_roster) and (&"is_open" in student_roster and student_roster.get(&"is_open") == true):
-		return
+		return true
 	if interaction_overlay != null and bool(interaction_overlay.get(&"is_open")):
+		return true
+	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and bool(clerk_interaction_overlay.get(&"is_open")):
+		return true
+	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")):
+		return true
+	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")):
+		return true
+	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")):
+		return true
+	return false
+
+func _handle_toggle_phone() -> void:
+	if _is_blocking_modal_open():
+		return
+	if shittim_chest != null and shittim_chest.is_loaded and not shittim_chest.free_walk_mode:
+		return
+	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
 		return
 	if phone_os != null:
 		phone_os.toggle()
@@ -182,6 +276,18 @@ func _handle_toggle_student_roster() -> void:
 	if cooking_station != null and is_instance_valid(cooking_station) and (&"is_cooking_active" in cooking_station and cooking_station.get(&"is_cooking_active") == true):
 		return
 	if pause_menu != null and pause_menu.is_paused:
+		return
+	if shittim_chest != null and shittim_chest.is_loaded and not shittim_chest.free_walk_mode:
+		return
+	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
+		return
+	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")):
+		return
+	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")):
+		return
+	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")):
+		return
+	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and bool(clerk_interaction_overlay.get(&"is_open")):
 		return
 	if interaction_overlay != null and bool(interaction_overlay.get(&"is_open")) and bool(interaction_overlay.get(&"is_closeup_active")):
 		return
@@ -196,26 +302,84 @@ func _handle_toggle_student_roster() -> void:
 		if phone_os != null and phone_os.is_open:
 			_last_phone_tab_before_roster = phone_os.active_tab
 			phone_os.toggle()
-		student_roster.call(&"open_roster", "", _get_active_visitor_ids())
+		var ids := _get_active_visitor_ids()
+		if shittim_chest != null and shittim_chest.is_loaded and shittim_chest.free_walk_mode:
+			for mid in ["arona", "plana"]:
+				if not ids.has(mid):
+					ids.append(mid)
+		student_roster.call(&"open_roster", "", ids)
+	_sync_mouse_mode()
+
+func _handle_toggle_build_mode() -> void:
+	if _is_blocking_modal_open():
+		return
+	if shittim_chest != null and shittim_chest.is_loaded:
+		return
+	if phone_os != null and phone_os.is_open:
+		return
+	_ensure_decoration_controller()
+	_ensure_phase3c_overlays()
+	if decoration_controller == null:
+		return
+	if decoration_controller.is_build_mode_active:
+		_exit_build_mode_and_ui()
+		return
+	var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
+	if has_floor2 and sensei != null and is_instance_valid(sensei):
+		var sy: float = sensei.global_position.y if sensei.is_inside_tree() else sensei.position.y
+		if sy < 3.5:
+			if hud != null and hud.has_method(&"show_notification"):
+				hud.call(&"show_notification", "Hãy lên Văn phòng Tầng 2 rồi bấm [B] để trang trí nội thất!", 3.2)
+			return
+	if decoration_controller.enter_build_mode(sensei):
+		if hud != null:
+			hud.update_interaction_prompt("")
+		if office_build_overlay != null and office_build_overlay.has_method(&"open_build_ui"):
+			office_build_overlay.call(&"open_build_ui", decoration_controller.selected_furniture_id, decoration_controller.get_office_comfort_score(), null, decoration_controller.active_tool)
+	_sync_mouse_mode()
+
+func _exit_build_mode_and_ui() -> void:
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.exit_build_mode(sensei)
+	if office_build_overlay != null and is_instance_valid(office_build_overlay) and office_build_overlay.has_method(&"close_build_ui"):
+		office_build_overlay.call(&"close_build_ui")
+	if sensei != null and is_instance_valid(sensei) and sensei.has_method(&"_update_interactable_focus"):
+		sensei.call(&"_update_interactable_focus")
 	_sync_mouse_mode()
 
 func _handle_toggle_shittim_chest() -> void:
-	if disclaimer_overlay != null and is_instance_valid(disclaimer_overlay) and disclaimer_overlay.visible:
+	if _is_blocking_modal_open():
 		return
-	if cooking_station != null and is_instance_valid(cooking_station) and (&"is_cooking_active" in cooking_station and cooking_station.get(&"is_cooking_active") == true):
-		return
-	if pause_menu != null and pause_menu.is_paused:
-		return
-	if student_roster != null and is_instance_valid(student_roster) and (&"is_open" in student_roster and student_roster.get(&"is_open") == true):
-		return
-	if interaction_overlay != null and bool(interaction_overlay.get(&"is_open")):
+	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
 		return
 	if shittim_chest == null:
 		return
 	if shittim_chest.is_loaded:
 		shittim_chest.exit_space()
 	else:
-		shittim_chest.enter_space()
+		if phone_os != null and phone_os.is_open:
+			phone_os.toggle()
+		if sensei != null and is_instance_valid(sensei):
+			if &"is_sitting" in sensei and bool(sensei.get(&"is_sitting")) and sensei.has_method(&"stand_up"):
+				sensei.call(&"stand_up")
+			_saved_hub_pos = sensei.global_position if sensei.is_inside_tree() else sensei.position
+			_saved_hub_rot_y = sensei.rotation.y
+			_has_saved_hub_transform = true
+		_stash_hub_environment()
+		var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+		if shittim_chest.enter_walkable_space(Vector3(0.0, 120.0, 0.0), save_mgr):
+			_wire_walkable_shittim_actors()
+			if sensei != null and is_instance_valid(sensei):
+				var spawn_pos: Vector3 = shittim_chest.get_player_spawn_position()
+				if sensei.is_inside_tree():
+					sensei.global_position = spawn_pos
+				else:
+					sensei.position = spawn_pos
+				sensei.rotation.y = 0.0
+				if sensei.has_method(&"set_cameras_current"):
+					sensei.call(&"set_cameras_current", true)
+		else:
+			_restore_hub_environment()
 	_sync_mouse_mode()
 
 func _on_settings_requested() -> void:
@@ -232,8 +396,20 @@ func _close_settings_menu() -> void:
 		pause_menu.visible = true
 	_sync_mouse_mode()
 
+func _should_hide_hud_prompt() -> bool:
+	if _is_blocking_modal_open():
+		return true
+	if shittim_chest != null and shittim_chest.is_loaded and not shittim_chest.free_walk_mode:
+		return true
+	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
+		return true
+	return false
+
 func _on_interactable_focused(prompt_text: String, _target: Object) -> void:
 	if hud != null:
+		if _should_hide_hud_prompt():
+			hud.update_interaction_prompt("")
+			return
 		hud.update_interaction_prompt(prompt_text)
 
 func _on_pause_toggled(_is_paused: bool) -> void:
@@ -255,7 +431,10 @@ func _sync_mouse_mode() -> void:
 	var overlay_open: bool = (interaction_overlay != null and is_instance_valid(interaction_overlay) and bool(interaction_overlay.get(&"is_open")))
 	var overlay_farewell: bool = overlay_open and (&"current_state" in interaction_overlay and int(interaction_overlay.get(&"current_state")) == StudentInteractionOverlayScript.InteractionState.CLOSING_FAREWELL)
 	var overlay_closeup: bool = overlay_open and not overlay_farewell and bool(interaction_overlay.get(&"is_closeup_active"))
+	var clerk_open: bool = (clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and bool(clerk_interaction_overlay.get(&"is_open")))
+	var clerk_farewell: bool = clerk_open and (&"is_closing_farewell" in clerk_interaction_overlay and bool(clerk_interaction_overlay.get(&"is_closing_farewell")))
 	var roster_open: bool = (student_roster != null and is_instance_valid(student_roster) and (&"is_open" in student_roster and student_roster.get(&"is_open") == true))
+	var shittim_locked: bool = (shittim_chest != null and shittim_chest.is_loaded and not shittim_chest.free_walk_mode)
 	var hard_lock: bool = (
 		(disclaimer_overlay != null and is_instance_valid(disclaimer_overlay) and disclaimer_overlay.visible)
 		or (cooking_station != null and is_instance_valid(cooking_station) and (&"is_cooking_active" in cooking_station and cooking_station.get(&"is_cooking_active") == true))
@@ -264,15 +443,24 @@ func _sync_mouse_mode() -> void:
 		or roster_open
 		or (settings_menu != null and settings_menu.visible)
 		or (mod_manager != null and mod_manager.visible)
-		or (shittim_chest != null and shittim_chest.is_loaded)
+		or shittim_locked
+		or (supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")))
+		or (furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")))
+		or (rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")))
+		or (decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active)
 		or overlay_closeup
 	)
-	var look_locked: bool = hard_lock or (overlay_open and not overlay_farewell)
+	var look_locked: bool = hard_lock or (overlay_open and not overlay_farewell) or (clerk_open and not clerk_farewell)
 	if sensei != null and is_instance_valid(sensei):
 		if &"interaction_locked" in sensei:
 			sensei.set(&"interaction_locked", hard_lock)
 		if &"camera_look_locked" in sensei:
 			sensei.set(&"camera_look_locked", look_locked)
+	if hud != null and is_instance_valid(hud):
+		if _should_hide_hud_prompt():
+			hud.update_interaction_prompt("")
+		elif sensei != null and is_instance_valid(sensei) and &"_current_prompt" in sensei:
+			hud.update_interaction_prompt(str(sensei.get(&"_current_prompt")))
 	if DisplayServer.get_name() == "headless":
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if look_locked else Input.MOUSE_MODE_CAPTURED
@@ -431,6 +619,216 @@ func _ensure_student_roster() -> void:
 	_roster_layer.add_child(inst)
 	student_roster = inst
 
+func _ensure_lighting_controller() -> void:
+	if lighting_controller != null and is_instance_valid(lighting_controller):
+		return
+	lighting_controller = HubLightingControllerScript.new()
+	lighting_controller.name = "HubLightingController"
+	add_child(lighting_controller)
+	lighting_controller.bind_scene(self)
+
+func _ensure_decoration_controller() -> void:
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		return
+	var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
+	var has_desk: bool = find_child("SenseiDesk", true, false) != null
+	if not has_floor2 and not has_desk:
+		return
+	decoration_controller = OfficeDecorationControllerScript.new()
+	decoration_controller.name = "OfficeDecorationController"
+	decoration_controller.configure_for_scene(self)
+	add_child(decoration_controller)
+
+func _ensure_hub_stations() -> void:
+	# 1. Angel 24 Store Clerk NPC (Sora) behind 1F CheckoutCounter (or fallback kiosk)
+	if angel24_clerk == null or not is_instance_valid(angel24_clerk):
+		var store_wing := find_child("Angel24StoreWing", true, false) as Node3D
+		if store_wing != null:
+			var existing_clerk := store_wing.find_child("Angel24ClerkSora", true, false) as InteractableBase
+			if existing_clerk != null:
+				angel24_clerk = existing_clerk
+				shop_station = existing_clerk
+			else:
+				var clerk := Angel24ClerkNPCScript.new()
+				clerk.name = "Angel24ClerkSora"
+				clerk.position = Vector3(0.0, 0.0, -17.0)
+				clerk.set_home_rotation(0.0)
+				store_wing.add_child(clerk)
+				angel24_clerk = clerk
+				shop_station = clerk
+		elif shop_station == null or not is_instance_valid(shop_station):
+			var existing_shop := find_child("Angel24ShopStation", true, false) as InteractableBase
+			if existing_shop != null:
+				shop_station = existing_shop
+			else:
+				var desk := find_child("LobbyReceptionDesk", true, false) as Node3D
+				if desk != null:
+					var st := HubStationInteractableScript.new()
+					st.name = "Angel24ShopStation"
+					st.station_type = "ANGEL24_SHOP"
+					st.interaction_prompt = "[E] Quầy Tiếp tế Angel 24 (Mua đồ)"
+					st.position = Vector3(0.0, 0.45, 0.0)
+					var col := CollisionShape3D.new()
+					var box := BoxShape3D.new()
+					box.size = Vector3(4.2, 1.4, 1.8)
+					col.shape = box
+					st.add_child(col)
+					desk.add_child(st)
+					shop_station = st
+
+	# 2. Crafting Chamber Station at 1F CraftingMachine
+	if crafting_station == null or not is_instance_valid(crafting_station):
+		var existing_craft := find_child("CraftingChamberStation", true, false) as InteractableBase
+		if existing_craft != null:
+			crafting_station = existing_craft
+		else:
+			var machine := find_child("CraftingMachine", true, false) as Node3D
+			if machine != null:
+				var st := HubStationInteractableScript.new()
+				st.name = "CraftingChamberStation"
+				st.station_type = "CRAFTING_MACHINE"
+				st.interaction_prompt = "[E] Máy Chế tạo Nội thất (Crafting Chamber)"
+				var col := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = 1.55
+				cyl.height = 2.0
+				col.shape = cyl
+				st.add_child(col)
+				var ring := MeshInstance3D.new()
+				var tmesh := TorusMesh.new()
+				tmesh.inner_radius = 1.08
+				tmesh.outer_radius = 1.24
+				var rmat := StandardMaterial3D.new()
+				rmat.albedo_color = Color(0.18, 0.85, 1.0)
+				rmat.emission_enabled = true
+				rmat.emission = Color(0.18, 0.85, 1.0)
+				rmat.emission_energy_multiplier = 1.2
+				tmesh.material = rmat
+				ring.mesh = tmesh
+				ring.position = Vector3(0.0, 0.86, 0.0)
+				st.add_child(ring)
+				machine.add_child(st)
+				crafting_station = st
+
+	# 3. Rest Sofa Station in 2F Office (or SchaleOffice)
+	if rest_sofa_station == null or not is_instance_valid(rest_sofa_station):
+		var existing_sofa := find_child("RestSofaStation", true, false) as InteractableBase
+		if existing_sofa != null:
+			rest_sofa_station = existing_sofa
+		else:
+			var floor2 := find_child("Floor2_SenseiOffice", true, false) as Node3D
+			var has_desk: bool = find_child("SenseiDesk", true, false) != null
+			if floor2 != null or has_desk:
+				var st := HubStationInteractableScript.new()
+				st.name = "RestSofaStation"
+				st.station_type = "REST_SOFA"
+				st.interaction_prompt = "[E] Ghế Sofa Nghỉ ngơi (Chợp mắt / Qua ngày)"
+				st.position = Vector3(4.3, 4.5, -13.8) if floor2 != null else Vector3(4.5, 0.0, 2.5)
+				st.rotation_degrees.y = -90.0
+				var col := CollisionShape3D.new()
+				var box := BoxShape3D.new()
+				box.size = Vector3(2.2, 1.4, 1.4)
+				col.shape = box
+				col.position = Vector3(0.0, 0.65, 0.0)
+				st.add_child(col)
+				var sofa_mesh: Node3D = FurnitureMeshFactoryScript.build_furniture_node("lounge_sofa", Vector2i(2, 1), false, true)
+				st.add_child(sofa_mesh)
+				if floor2 != null:
+					floor2.add_child(st)
+				else:
+					add_child(st)
+				rest_sofa_station = st
+
+func _ensure_phase3c_overlays() -> void:
+	if supply_shop_overlay == null or not is_instance_valid(supply_shop_overlay):
+		var ex_shop := find_child("SupplyShopOverlay", true, false) as Control
+		if ex_shop != null:
+			supply_shop_overlay = ex_shop
+		elif SupplyShopScene != null:
+			var inst := SupplyShopScene.instantiate() as Control
+			if inst != null:
+				if _shop_layer == null or not is_instance_valid(_shop_layer):
+					_shop_layer = CanvasLayer.new()
+					_shop_layer.name = "SupplyShopLayer"
+					_shop_layer.layer = 32
+					add_child(_shop_layer)
+				_shop_layer.add_child(inst)
+				supply_shop_overlay = inst
+
+	if furniture_crafting_overlay == null or not is_instance_valid(furniture_crafting_overlay):
+		var ex_craft := find_child("FurnitureCraftingOverlay", true, false) as Control
+		if ex_craft != null:
+			furniture_crafting_overlay = ex_craft
+		elif FurnitureCraftingScene != null:
+			var inst := FurnitureCraftingScene.instantiate() as Control
+			if inst != null:
+				if _crafting_layer == null or not is_instance_valid(_crafting_layer):
+					_crafting_layer = CanvasLayer.new()
+					_crafting_layer.name = "FurnitureCraftingLayer"
+					_crafting_layer.layer = 32
+					add_child(_crafting_layer)
+				_crafting_layer.add_child(inst)
+				furniture_crafting_overlay = inst
+
+	if office_build_overlay == null or not is_instance_valid(office_build_overlay):
+		var ex_build := find_child("OfficeBuildOverlay", true, false) as Control
+		if ex_build != null:
+			office_build_overlay = ex_build
+		elif OfficeBuildScene != null:
+			var inst := OfficeBuildScene.instantiate() as Control
+			if inst != null:
+				if _build_layer == null or not is_instance_valid(_build_layer):
+					_build_layer = CanvasLayer.new()
+					_build_layer.name = "OfficeBuildLayer"
+					_build_layer.layer = 28
+					add_child(_build_layer)
+				_build_layer.add_child(inst)
+				office_build_overlay = inst
+
+	if rest_sofa_overlay == null or not is_instance_valid(rest_sofa_overlay):
+		var ex_rest := find_child("RestSofaOverlay", true, false) as Control
+		if ex_rest != null:
+			rest_sofa_overlay = ex_rest
+		elif RestSofaScene != null:
+			var inst := RestSofaScene.instantiate() as Control
+			if inst != null:
+				if _rest_layer == null or not is_instance_valid(_rest_layer):
+					_rest_layer = CanvasLayer.new()
+					_rest_layer.name = "RestSofaLayer"
+					_rest_layer.layer = 32
+					add_child(_rest_layer)
+				_rest_layer.add_child(inst)
+				rest_sofa_overlay = inst
+
+	if clerk_interaction_overlay == null or not is_instance_valid(clerk_interaction_overlay):
+		var ex_clerk := find_child("ClerkInteractionOverlay", true, false) as Control
+		if ex_clerk != null:
+			clerk_interaction_overlay = ex_clerk
+		elif ClerkInteractionOverlayScene != null:
+			var inst := ClerkInteractionOverlayScene.instantiate() as Control
+			if inst != null:
+				if _clerk_layer == null or not is_instance_valid(_clerk_layer):
+					_clerk_layer = CanvasLayer.new()
+					_clerk_layer.name = "ClerkInteractionLayer"
+					_clerk_layer.layer = 31
+					add_child(_clerk_layer)
+				_clerk_layer.add_child(inst)
+				clerk_interaction_overlay = inst
+
+func _sync_lighting_and_clock(instant: bool = false) -> void:
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	var tod: String = "MORNING"
+	var hr: float = 7.0
+	if dcm != null:
+		if dcm.has_method(&"get_time_of_day"):
+			tod = str(dcm.call(&"get_time_of_day"))
+		if &"current_hour" in dcm:
+			hr = float(dcm.get(&"current_hour"))
+	if lighting_controller != null and is_instance_valid(lighting_controller):
+		lighting_controller.apply_time_of_day(tod, instant)
+	if hud != null and hud.has_method(&"update_clock"):
+		hud.call(&"update_clock", hr, tod)
+
 func refresh_office_visitors(
 	day_override: int = -1,
 	comfort_override: int = -1,
@@ -546,6 +944,8 @@ func refresh_office_visitors(
 				save_mgr.call(&"add_inventory_item", "gift_flower_bouquet", gift_qty)
 			if save_mgr.has_method(&"add_credits"):
 				save_mgr.call(&"add_credits", bonus_credits)
+	if hud != null and hud.has_method(&"update_comfort"):
+		hud.call(&"update_comfort", comfort)
 	return vres
 
 func get_spawned_visitors() -> Array[Node]:
@@ -568,6 +968,10 @@ func get_visitor_npc(student_id: String) -> Node:
 	for npc in _spawned_visitors:
 		if npc != null and is_instance_valid(npc) and str(npc.get(&"student_id")) == student_id:
 			return npc
+	if shittim_chest != null and shittim_chest.is_loaded and shittim_chest.has_method(&"get_mascot_npc"):
+		var m_npc: Variant = shittim_chest.call(&"get_mascot_npc", student_id)
+		if m_npc is Node and is_instance_valid(m_npc):
+			return m_npc as Node
 	return null
 
 func open_student_interaction(student_id: String, npc: Node = null) -> bool:
@@ -586,7 +990,12 @@ func open_student_roster(student_id: String = "") -> bool:
 	_ensure_student_roster()
 	if student_roster == null or not student_roster.has_method(&"open_roster"):
 		return false
-	student_roster.call(&"open_roster", student_id, _get_active_visitor_ids())
+	var ids := _get_active_visitor_ids()
+	if shittim_chest != null and shittim_chest.is_loaded and shittim_chest.free_walk_mode:
+		for mid in ["arona", "plana"]:
+			if not ids.has(mid):
+				ids.append(mid)
+	student_roster.call(&"open_roster", student_id, ids)
 	_sync_mouse_mode()
 	return true
 
@@ -839,14 +1248,297 @@ func _on_phone_momotalk_replied(student_id: String, _thread_id: String, _reply_i
 	var npc: Node = get_visitor_npc(student_id)
 	if npc != null and is_instance_valid(npc) and save_mgr != null and save_mgr.has_method(&"get_student_bond_level") and npc.has_method(&"refresh_bond_display"):
 		npc.call(&"refresh_bond_display", int(save_mgr.call(&"get_student_bond_level", student_id)))
+	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
+		audio_mgr.call(&"play_sfx", "momotalk")
+
+func _find_hub_world_env(node: Node) -> WorldEnvironment:
+	if node == null or not is_instance_valid(node):
+		return null
+	if shittim_chest != null and shittim_chest.loaded_space_instance != null and node == shittim_chest.loaded_space_instance:
+		return null
+	if node is WorldEnvironment:
+		return node as WorldEnvironment
+	for child in node.get_children():
+		var found := _find_hub_world_env(child)
+		if found != null:
+			return found
+	return null
+
+func _find_hub_dir_light(node: Node) -> DirectionalLight3D:
+	if node == null or not is_instance_valid(node):
+		return null
+	if shittim_chest != null and shittim_chest.loaded_space_instance != null and node == shittim_chest.loaded_space_instance:
+		return null
+	if node is DirectionalLight3D:
+		return node as DirectionalLight3D
+	for child in node.get_children():
+		var found := _find_hub_dir_light(child)
+		if found != null:
+			return found
+	return null
+
+func _stash_hub_environment() -> void:
+	if _stashed_hub_env:
+		return
+	var w_env := _find_hub_world_env(self)
+	if w_env != null:
+		_saved_hub_world_env = w_env.environment
+		w_env.environment = null
+	var d_light := _find_hub_dir_light(self)
+	if d_light != null:
+		d_light.visible = false
+	_stashed_hub_env = true
+
+func _restore_hub_environment() -> void:
+	if not _stashed_hub_env:
+		return
+	var w_env := _find_hub_world_env(self)
+	if w_env != null and _saved_hub_world_env != null:
+		w_env.environment = _saved_hub_world_env
+	_saved_hub_world_env = null
+	var d_light := _find_hub_dir_light(self)
+	if d_light != null:
+		d_light.visible = true
+	_stashed_hub_env = false
+
+func _wire_walkable_shittim_actors() -> void:
+	if shittim_chest == null or not is_instance_valid(shittim_chest):
+		return
+	for npc_var in [shittim_chest.arona_npc, shittim_chest.plana_npc]:
+		if npc_var is Node and is_instance_valid(npc_var):
+			var npc := npc_var as Node
+			if npc.has_signal(&"student_interacted") and not npc.is_connected(&"student_interacted", _on_student_npc_interacted):
+				npc.connect(&"student_interacted", _on_student_npc_interacted)
+	for st_var in [shittim_chest.checkin_station, shittim_chest.exit_station]:
+		if st_var is Node and is_instance_valid(st_var):
+			var st := st_var as Node
+			if st.has_signal(&"station_activated") and not st.is_connected(&"station_activated", _on_station_activated):
+				st.connect(&"station_activated", _on_station_activated)
+	_shittim_signals_connected = true
+
+func _unwire_walkable_shittim_actors() -> void:
+	if shittim_chest != null and is_instance_valid(shittim_chest):
+		for npc_var in [shittim_chest.arona_npc, shittim_chest.plana_npc]:
+			if npc_var is Node and is_instance_valid(npc_var):
+				var npc := npc_var as Node
+				if npc.has_signal(&"student_interacted") and npc.is_connected(&"student_interacted", _on_student_npc_interacted):
+					npc.disconnect(&"student_interacted", _on_student_npc_interacted)
+		for st_var in [shittim_chest.checkin_station, shittim_chest.exit_station]:
+			if st_var is Node and is_instance_valid(st_var):
+				var st := st_var as Node
+				if st.has_signal(&"station_activated") and st.is_connected(&"station_activated", _on_station_activated):
+					st.disconnect(&"station_activated", _on_station_activated)
+	_shittim_signals_connected = false
+
+func _on_phone_shittim_chest_requested() -> void:
+	_handle_toggle_shittim_chest()
+
+func _on_shittim_space_exited() -> void:
+	_unwire_walkable_shittim_actors()
+	if interaction_overlay != null and is_instance_valid(interaction_overlay) and bool(interaction_overlay.get(&"is_open")):
+		interaction_overlay.call(&"close_overlay")
+	_exit_inworld_camera(true)
+	_restore_hub_environment()
+	_sync_lighting_and_clock(true)
+	if sensei != null and is_instance_valid(sensei):
+		if _has_saved_hub_transform:
+			if sensei.is_inside_tree():
+				sensei.global_position = _saved_hub_pos
+			else:
+				sensei.position = _saved_hub_pos
+			sensei.rotation.y = _saved_hub_rot_y
+			_has_saved_hub_transform = false
+		if sensei.has_method(&"set_cameras_current"):
+			sensei.call(&"set_cameras_current", true)
+		if sensei.has_method(&"_update_interactable_focus"):
+			sensei.call(&"_update_interactable_focus")
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+	_sync_mouse_mode()
+
+func _on_station_activated(station_type: String, _station: Node) -> void:
+	if _is_blocking_modal_open():
+		return
+	_ensure_phase3c_overlays()
+	match station_type:
+		"ANGEL24_SHOP":
+			if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
+				supply_shop_overlay.call(&"open_shop")
+		"CRAFTING_MACHINE":
+			if furniture_crafting_overlay != null and furniture_crafting_overlay.has_method(&"open_crafting"):
+				furniture_crafting_overlay.call(&"open_crafting")
+		"REST_SOFA":
+			if rest_sofa_overlay != null and rest_sofa_overlay.has_method(&"open_rest_menu"):
+				rest_sofa_overlay.call(&"open_rest_menu")
+		"SHITTIM_CHECKIN":
+			if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_method(&"claim_daily_checkin"):
+				var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+				var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+				var res: Dictionary = shittim_chest.call(&"claim_daily_checkin", save_mgr, dcm) as Dictionary
+				if hud != null and save_mgr != null and &"credits" in save_mgr:
+					hud.update_credits(int(save_mgr.get(&"credits")))
+				if hud != null and hud.has_method(&"show_notification"):
+					if bool(res.get("ok", false)):
+						hud.call(&"show_notification", "★ Điểm danh Shittim Chest: +%d Credits, Linh kiện x2 & Bó hoa x1!" % int(res.get("credits", 600)), 3.5)
+					else:
+						hud.call(&"show_notification", "Arona: Sensei hôm nay đã điểm danh rồi đó~ Mai nhớ quay lại nhé!", 2.8)
+				if phone_os != null and is_instance_valid(phone_os):
+					phone_os.refresh_live_panels()
+		"SHITTIM_EXIT":
+			_unwire_walkable_shittim_actors()
+			if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_method(&"exit_space"):
+				shittim_chest.call(&"exit_space")
+	_sync_mouse_mode()
+
+func _on_clerk_interacted(clerk: Node) -> void:
+	if _is_blocking_modal_open():
+		return
+	_ensure_phase3c_overlays()
+	if clerk_interaction_overlay == null or not is_instance_valid(clerk_interaction_overlay):
+		if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
+			supply_shop_overlay.call(&"open_shop")
+		_sync_mouse_mode()
+		return
+	if clerk_interaction_overlay.has_method(&"open_for_clerk"):
+		var ok: bool = bool(clerk_interaction_overlay.call(&"open_for_clerk", clerk, sensei))
+		if ok:
+			_active_interact_npc = clerk
+			_enter_inworld_camera(clerk, false)
+	_sync_mouse_mode()
+
+func _on_clerk_overlay_state_changed() -> void:
+	if clerk_interaction_overlay == null or not is_instance_valid(clerk_interaction_overlay) or not bool(clerk_interaction_overlay.get(&"is_open")):
+		_exit_inworld_camera(false)
+	_sync_mouse_mode()
+
+func _on_clerk_shop_requested() -> void:
+	_exit_inworld_camera(true)
+	_ensure_phase3c_overlays()
+	if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
+		supply_shop_overlay.call(&"open_shop")
+	_sync_mouse_mode()
+
+func _on_clerk_farewell_started() -> void:
+	_exit_inworld_camera(false, 0.42)
+	_sync_mouse_mode()
+
+func _on_phase3c_overlay_closed() -> void:
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+	_sync_mouse_mode()
+
+func _on_shop_item_purchased(_item_id: String, _price: int) -> void:
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if hud != null and save_mgr != null and &"credits" in save_mgr:
+		hud.update_credits(int(save_mgr.get(&"credits")))
+
+func _on_furniture_crafted(_furniture_id: String) -> void:
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+	if office_build_overlay != null and is_instance_valid(office_build_overlay) and bool(office_build_overlay.get(&"is_open")) and decoration_controller != null:
+		office_build_overlay.call(&"refresh_palette", decoration_controller.selected_furniture_id, decoration_controller.get_office_comfort_score())
+
+func _on_rest_sleep_next_day_requested() -> void:
+	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and rest_sofa_overlay.has_method(&"close_rest_menu"):
+		rest_sofa_overlay.call(&"close_rest_menu")
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if dcm != null and dcm.has_method(&"advance_day"):
+		dcm.call(&"advance_day")
+	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
+		audio_mgr.call(&"play_sfx", "sleep_chime")
+	if hud != null and hud.has_method(&"show_notification") and dcm != null and &"current_day" in dcm:
+		hud.call(&"show_notification", "☀ Chào buổi sáng Ngày %d! Đã hồi đầy 100%% AP." % int(dcm.get(&"current_day")), 3.5)
+	_sync_mouse_mode()
+
+func _on_rest_nap_requested(hours: float) -> void:
+	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and rest_sofa_overlay.has_method(&"close_rest_menu"):
+		rest_sofa_overlay.call(&"close_rest_menu")
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if dcm != null and dcm.has_method(&"advance_time"):
+		dcm.call(&"advance_time", hours)
+	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
+		audio_mgr.call(&"play_sfx", "sleep_chime")
+	_sync_mouse_mode()
+
+func _on_build_furniture_selected(furniture_id: String) -> void:
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.select_furniture(furniture_id)
+		if office_build_overlay != null and office_build_overlay.has_method(&"set_active_tool"):
+			office_build_overlay.call(&"set_active_tool", decoration_controller.active_tool)
+		if office_build_overlay != null and office_build_overlay.has_method(&"refresh_palette"):
+			office_build_overlay.call(&"refresh_palette", furniture_id, decoration_controller.get_office_comfort_score())
+
+func _on_build_tool_selected(tool_mode: int) -> void:
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.set_build_tool(tool_mode)
+		if office_build_overlay != null and is_instance_valid(office_build_overlay) and office_build_overlay.has_method(&"set_active_tool"):
+			office_build_overlay.call(&"set_active_tool", decoration_controller.active_tool)
+
+func _on_build_recall_all_requested() -> void:
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.remove_all_placed()
+
+func _on_build_rotate_requested() -> void:
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.rotate_preview()
+
+func _on_build_exit_requested() -> void:
+	_exit_build_mode_and_ui()
+
+func _on_decoration_tool_changed(tool_mode: int) -> void:
+	if office_build_overlay != null and is_instance_valid(office_build_overlay) and office_build_overlay.has_method(&"set_active_tool"):
+		office_build_overlay.call(&"set_active_tool", tool_mode)
+
+func _on_decoration_carrying_changed(furniture_id: String) -> void:
+	if office_build_overlay != null and is_instance_valid(office_build_overlay) and decoration_controller != null and office_build_overlay.has_method(&"refresh_palette"):
+		var show_id: String = furniture_id if not furniture_id.is_empty() else decoration_controller.selected_furniture_id
+		office_build_overlay.call(&"refresh_palette", show_id, decoration_controller.get_office_comfort_score())
+
+func _on_decoration_layout_changed(comfort_score: int, _placed_count: int) -> void:
+	if hud != null and hud.has_method(&"update_comfort"):
+		hud.call(&"update_comfort", comfort_score)
+	if office_build_overlay != null and is_instance_valid(office_build_overlay) and decoration_controller != null and office_build_overlay.has_method(&"refresh_palette"):
+		var show_id: String = str(decoration_controller.get(&"_carrying_placed_id"))
+		if show_id.is_empty():
+			show_id = decoration_controller.selected_furniture_id
+		office_build_overlay.call(&"refresh_palette", show_id, comfort_score)
+	refresh_office_visitors()
+
+func _on_decoration_status_message(text: String, is_error: bool) -> void:
+	if office_build_overlay != null and is_instance_valid(office_build_overlay) and office_build_overlay.has_method(&"set_status"):
+		office_build_overlay.call(&"set_status", text, is_error)
 
 func _on_settings_changed() -> void:
 	refresh_office_visitors()
 
-func _on_day_advanced(_new_day: int, _fatigue_penalty: bool) -> void:
+func _on_day_advanced(_new_day: int, fatigue_penalty: bool) -> void:
 	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 	if save_mgr != null and save_mgr.has_method(&"clear_invited_office_students"):
 		save_mgr.call(&"clear_invited_office_students")
+	refresh_office_visitors()
+	_sync_lighting_and_clock(false)
+	if fatigue_penalty:
+		if hud != null and hud.has_method(&"show_notification"):
+			hud.call(&"show_notification", "⚠ Giới nghiêm 03:00 AM! Arona đã ép Sensei đi ngủ — dậy lúc 10:30 AM (70%% AP)", 5.0)
+		var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+		if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
+			audio_mgr.call(&"play_sfx", "curfew_alert")
+
+func _on_time_changed(current_hour: float, time_of_day: String) -> void:
+	if lighting_controller != null and is_instance_valid(lighting_controller):
+		lighting_controller.apply_time_of_day(time_of_day, false)
+	if hud != null and hud.has_method(&"update_clock"):
+		hud.call(&"update_clock", current_hour, time_of_day)
+
+func _on_save_game_loaded(_slot: int) -> void:
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.rebuild_from_save()
+	_sync_lighting_and_clock(true)
 	refresh_office_visitors()
 
 func _connect_signals() -> void:
@@ -868,9 +1560,67 @@ func _connect_signals() -> void:
 			phone_os.connect(&"student_info_requested", _on_phone_student_info_requested)
 		if phone_os.has_signal(&"momotalk_replied") and not phone_os.is_connected(&"momotalk_replied", _on_phone_momotalk_replied):
 			phone_os.connect(&"momotalk_replied", _on_phone_momotalk_replied)
+		if phone_os.has_signal(&"shittim_chest_requested") and not phone_os.is_connected(&"shittim_chest_requested", _on_phone_shittim_chest_requested):
+			phone_os.connect(&"shittim_chest_requested", _on_phone_shittim_chest_requested)
 	if mission_terminal != null and mission_terminal.has_signal(&"terminal_activated"):
 		if not mission_terminal.is_connected(&"terminal_activated", _on_mission_terminal_activated):
 			mission_terminal.connect(&"terminal_activated", _on_mission_terminal_activated)
+	for st in [shop_station, crafting_station, rest_sofa_station]:
+		if st != null and is_instance_valid(st) and st != angel24_clerk and st.has_signal(&"station_activated"):
+			if not st.is_connected(&"station_activated", _on_station_activated):
+				st.connect(&"station_activated", _on_station_activated)
+	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_signal(&"clerk_interacted"):
+		if not angel24_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
+			angel24_clerk.connect(&"clerk_interacted", _on_clerk_interacted)
+	if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_signal(&"space_exited"):
+		if not shittim_chest.is_connected(&"space_exited", _on_shittim_space_exited):
+			shittim_chest.connect(&"space_exited", _on_shittim_space_exited)
+	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay):
+		if clerk_interaction_overlay.has_signal(&"overlay_opened") and not clerk_interaction_overlay.is_connected(&"overlay_opened", _on_clerk_overlay_state_changed):
+			clerk_interaction_overlay.connect(&"overlay_opened", _on_clerk_overlay_state_changed)
+		if clerk_interaction_overlay.has_signal(&"overlay_closed") and not clerk_interaction_overlay.is_connected(&"overlay_closed", _on_clerk_overlay_state_changed):
+			clerk_interaction_overlay.connect(&"overlay_closed", _on_clerk_overlay_state_changed)
+		if clerk_interaction_overlay.has_signal(&"shop_requested") and not clerk_interaction_overlay.is_connected(&"shop_requested", _on_clerk_shop_requested):
+			clerk_interaction_overlay.connect(&"shop_requested", _on_clerk_shop_requested)
+		if clerk_interaction_overlay.has_signal(&"farewell_started") and not clerk_interaction_overlay.is_connected(&"farewell_started", _on_clerk_farewell_started):
+			clerk_interaction_overlay.connect(&"farewell_started", _on_clerk_farewell_started)
+	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay):
+		if supply_shop_overlay.has_signal(&"shop_closed") and not supply_shop_overlay.is_connected(&"shop_closed", _on_phase3c_overlay_closed):
+			supply_shop_overlay.connect(&"shop_closed", _on_phase3c_overlay_closed)
+		if supply_shop_overlay.has_signal(&"item_purchased") and not supply_shop_overlay.is_connected(&"item_purchased", _on_shop_item_purchased):
+			supply_shop_overlay.connect(&"item_purchased", _on_shop_item_purchased)
+	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay):
+		if furniture_crafting_overlay.has_signal(&"crafting_closed") and not furniture_crafting_overlay.is_connected(&"crafting_closed", _on_phase3c_overlay_closed):
+			furniture_crafting_overlay.connect(&"crafting_closed", _on_phase3c_overlay_closed)
+		if furniture_crafting_overlay.has_signal(&"furniture_crafted") and not furniture_crafting_overlay.is_connected(&"furniture_crafted", _on_furniture_crafted):
+			furniture_crafting_overlay.connect(&"furniture_crafted", _on_furniture_crafted)
+	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay):
+		if rest_sofa_overlay.has_signal(&"rest_closed") and not rest_sofa_overlay.is_connected(&"rest_closed", _on_phase3c_overlay_closed):
+			rest_sofa_overlay.connect(&"rest_closed", _on_phase3c_overlay_closed)
+		if rest_sofa_overlay.has_signal(&"sleep_next_day_requested") and not rest_sofa_overlay.is_connected(&"sleep_next_day_requested", _on_rest_sleep_next_day_requested):
+			rest_sofa_overlay.connect(&"sleep_next_day_requested", _on_rest_sleep_next_day_requested)
+		if rest_sofa_overlay.has_signal(&"nap_requested") and not rest_sofa_overlay.is_connected(&"nap_requested", _on_rest_nap_requested):
+			rest_sofa_overlay.connect(&"nap_requested", _on_rest_nap_requested)
+	if office_build_overlay != null and is_instance_valid(office_build_overlay):
+		if office_build_overlay.has_signal(&"furniture_selected") and not office_build_overlay.is_connected(&"furniture_selected", _on_build_furniture_selected):
+			office_build_overlay.connect(&"furniture_selected", _on_build_furniture_selected)
+		if office_build_overlay.has_signal(&"tool_selected") and not office_build_overlay.is_connected(&"tool_selected", _on_build_tool_selected):
+			office_build_overlay.connect(&"tool_selected", _on_build_tool_selected)
+		if office_build_overlay.has_signal(&"recall_all_requested") and not office_build_overlay.is_connected(&"recall_all_requested", _on_build_recall_all_requested):
+			office_build_overlay.connect(&"recall_all_requested", _on_build_recall_all_requested)
+		if office_build_overlay.has_signal(&"rotate_requested") and not office_build_overlay.is_connected(&"rotate_requested", _on_build_rotate_requested):
+			office_build_overlay.connect(&"rotate_requested", _on_build_rotate_requested)
+		if office_build_overlay.has_signal(&"exit_requested") and not office_build_overlay.is_connected(&"exit_requested", _on_build_exit_requested):
+			office_build_overlay.connect(&"exit_requested", _on_build_exit_requested)
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		if decoration_controller.has_signal(&"layout_changed") and not decoration_controller.is_connected(&"layout_changed", _on_decoration_layout_changed):
+			decoration_controller.connect(&"layout_changed", _on_decoration_layout_changed)
+		if decoration_controller.has_signal(&"status_message") and not decoration_controller.is_connected(&"status_message", _on_decoration_status_message):
+			decoration_controller.connect(&"status_message", _on_decoration_status_message)
+		if decoration_controller.has_signal(&"tool_changed") and not decoration_controller.is_connected(&"tool_changed", _on_decoration_tool_changed):
+			decoration_controller.connect(&"tool_changed", _on_decoration_tool_changed)
+		if decoration_controller.has_signal(&"carrying_changed") and not decoration_controller.is_connected(&"carrying_changed", _on_decoration_carrying_changed):
+			decoration_controller.connect(&"carrying_changed", _on_decoration_carrying_changed)
 	if sensei != null:
 		if not sensei.interactable_focused.is_connected(_on_interactable_focused):
 			sensei.interactable_focused.connect(_on_interactable_focused)
@@ -919,10 +1669,17 @@ func _connect_signals() -> void:
 	if settings_mgr != null and settings_mgr.has_signal(&"settings_changed") and not settings_mgr.is_connected(&"settings_changed", _on_settings_changed):
 		settings_mgr.connect(&"settings_changed", _on_settings_changed)
 	var bus: Node = get_node_or_null("/root/EventBus") if is_inside_tree() else null
-	if bus != null and bus.has_signal(&"day_advanced") and not bus.is_connected(&"day_advanced", _on_day_advanced):
-		bus.connect(&"day_advanced", _on_day_advanced)
+	if bus != null:
+		if bus.has_signal(&"day_advanced") and not bus.is_connected(&"day_advanced", _on_day_advanced):
+			bus.connect(&"day_advanced", _on_day_advanced)
+		if bus.has_signal(&"time_changed") and not bus.is_connected(&"time_changed", _on_time_changed):
+			bus.connect(&"time_changed", _on_time_changed)
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr != null and save_mgr.has_signal(&"game_loaded") and not save_mgr.is_connected(&"game_loaded", _on_save_game_loaded):
+		save_mgr.connect(&"game_loaded", _on_save_game_loaded)
 
 func _disconnect_signals() -> void:
+	_unwire_walkable_shittim_actors()
 	for npc in _spawned_visitors:
 		if npc != null and is_instance_valid(npc) and npc.has_signal(&"student_interacted"):
 			if npc.is_connected(&"student_interacted", _on_student_npc_interacted):
@@ -945,9 +1702,67 @@ func _disconnect_signals() -> void:
 			phone_os.disconnect(&"student_info_requested", _on_phone_student_info_requested)
 		if phone_os.has_signal(&"momotalk_replied") and phone_os.is_connected(&"momotalk_replied", _on_phone_momotalk_replied):
 			phone_os.disconnect(&"momotalk_replied", _on_phone_momotalk_replied)
+		if phone_os.has_signal(&"shittim_chest_requested") and phone_os.is_connected(&"shittim_chest_requested", _on_phone_shittim_chest_requested):
+			phone_os.disconnect(&"shittim_chest_requested", _on_phone_shittim_chest_requested)
 	if mission_terminal != null and is_instance_valid(mission_terminal) and mission_terminal.has_signal(&"terminal_activated"):
 		if mission_terminal.is_connected(&"terminal_activated", _on_mission_terminal_activated):
 			mission_terminal.disconnect(&"terminal_activated", _on_mission_terminal_activated)
+	for st in [shop_station, crafting_station, rest_sofa_station]:
+		if st != null and is_instance_valid(st) and st != angel24_clerk and st.has_signal(&"station_activated"):
+			if st.is_connected(&"station_activated", _on_station_activated):
+				st.disconnect(&"station_activated", _on_station_activated)
+	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_signal(&"clerk_interacted"):
+		if angel24_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
+			angel24_clerk.disconnect(&"clerk_interacted", _on_clerk_interacted)
+	if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_signal(&"space_exited"):
+		if shittim_chest.is_connected(&"space_exited", _on_shittim_space_exited):
+			shittim_chest.disconnect(&"space_exited", _on_shittim_space_exited)
+	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay):
+		if clerk_interaction_overlay.has_signal(&"overlay_opened") and clerk_interaction_overlay.is_connected(&"overlay_opened", _on_clerk_overlay_state_changed):
+			clerk_interaction_overlay.disconnect(&"overlay_opened", _on_clerk_overlay_state_changed)
+		if clerk_interaction_overlay.has_signal(&"overlay_closed") and clerk_interaction_overlay.is_connected(&"overlay_closed", _on_clerk_overlay_state_changed):
+			clerk_interaction_overlay.disconnect(&"overlay_closed", _on_clerk_overlay_state_changed)
+		if clerk_interaction_overlay.has_signal(&"shop_requested") and clerk_interaction_overlay.is_connected(&"shop_requested", _on_clerk_shop_requested):
+			clerk_interaction_overlay.disconnect(&"shop_requested", _on_clerk_shop_requested)
+		if clerk_interaction_overlay.has_signal(&"farewell_started") and clerk_interaction_overlay.is_connected(&"farewell_started", _on_clerk_farewell_started):
+			clerk_interaction_overlay.disconnect(&"farewell_started", _on_clerk_farewell_started)
+	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay):
+		if supply_shop_overlay.has_signal(&"shop_closed") and supply_shop_overlay.is_connected(&"shop_closed", _on_phase3c_overlay_closed):
+			supply_shop_overlay.disconnect(&"shop_closed", _on_phase3c_overlay_closed)
+		if supply_shop_overlay.has_signal(&"item_purchased") and supply_shop_overlay.is_connected(&"item_purchased", _on_shop_item_purchased):
+			supply_shop_overlay.disconnect(&"item_purchased", _on_shop_item_purchased)
+	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay):
+		if furniture_crafting_overlay.has_signal(&"crafting_closed") and furniture_crafting_overlay.is_connected(&"crafting_closed", _on_phase3c_overlay_closed):
+			furniture_crafting_overlay.disconnect(&"crafting_closed", _on_phase3c_overlay_closed)
+		if furniture_crafting_overlay.has_signal(&"furniture_crafted") and furniture_crafting_overlay.is_connected(&"furniture_crafted", _on_furniture_crafted):
+			furniture_crafting_overlay.disconnect(&"furniture_crafted", _on_furniture_crafted)
+	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay):
+		if rest_sofa_overlay.has_signal(&"rest_closed") and rest_sofa_overlay.is_connected(&"rest_closed", _on_phase3c_overlay_closed):
+			rest_sofa_overlay.disconnect(&"rest_closed", _on_phase3c_overlay_closed)
+		if rest_sofa_overlay.has_signal(&"sleep_next_day_requested") and rest_sofa_overlay.is_connected(&"sleep_next_day_requested", _on_rest_sleep_next_day_requested):
+			rest_sofa_overlay.disconnect(&"sleep_next_day_requested", _on_rest_sleep_next_day_requested)
+		if rest_sofa_overlay.has_signal(&"nap_requested") and rest_sofa_overlay.is_connected(&"nap_requested", _on_rest_nap_requested):
+			rest_sofa_overlay.disconnect(&"nap_requested", _on_rest_nap_requested)
+	if office_build_overlay != null and is_instance_valid(office_build_overlay):
+		if office_build_overlay.has_signal(&"furniture_selected") and office_build_overlay.is_connected(&"furniture_selected", _on_build_furniture_selected):
+			office_build_overlay.disconnect(&"furniture_selected", _on_build_furniture_selected)
+		if office_build_overlay.has_signal(&"tool_selected") and office_build_overlay.is_connected(&"tool_selected", _on_build_tool_selected):
+			office_build_overlay.disconnect(&"tool_selected", _on_build_tool_selected)
+		if office_build_overlay.has_signal(&"recall_all_requested") and office_build_overlay.is_connected(&"recall_all_requested", _on_build_recall_all_requested):
+			office_build_overlay.disconnect(&"recall_all_requested", _on_build_recall_all_requested)
+		if office_build_overlay.has_signal(&"rotate_requested") and office_build_overlay.is_connected(&"rotate_requested", _on_build_rotate_requested):
+			office_build_overlay.disconnect(&"rotate_requested", _on_build_rotate_requested)
+		if office_build_overlay.has_signal(&"exit_requested") and office_build_overlay.is_connected(&"exit_requested", _on_build_exit_requested):
+			office_build_overlay.disconnect(&"exit_requested", _on_build_exit_requested)
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		if decoration_controller.has_signal(&"layout_changed") and decoration_controller.is_connected(&"layout_changed", _on_decoration_layout_changed):
+			decoration_controller.disconnect(&"layout_changed", _on_decoration_layout_changed)
+		if decoration_controller.has_signal(&"status_message") and decoration_controller.is_connected(&"status_message", _on_decoration_status_message):
+			decoration_controller.disconnect(&"status_message", _on_decoration_status_message)
+		if decoration_controller.has_signal(&"tool_changed") and decoration_controller.is_connected(&"tool_changed", _on_decoration_tool_changed):
+			decoration_controller.disconnect(&"tool_changed", _on_decoration_tool_changed)
+		if decoration_controller.has_signal(&"carrying_changed") and decoration_controller.is_connected(&"carrying_changed", _on_decoration_carrying_changed):
+			decoration_controller.disconnect(&"carrying_changed", _on_decoration_carrying_changed)
 	if sensei != null and is_instance_valid(sensei):
 		if sensei.interactable_focused.is_connected(_on_interactable_focused):
 			sensei.interactable_focused.disconnect(_on_interactable_focused)
@@ -997,6 +1812,12 @@ func _disconnect_signals() -> void:
 		if settings_mgr.is_connected(&"settings_changed", _on_settings_changed):
 			settings_mgr.disconnect(&"settings_changed", _on_settings_changed)
 	var bus: Node = get_node_or_null("/root/EventBus") if is_inside_tree() else null
-	if bus != null and is_instance_valid(bus) and bus.has_signal(&"day_advanced"):
-		if bus.is_connected(&"day_advanced", _on_day_advanced):
+	if bus != null and is_instance_valid(bus):
+		if bus.has_signal(&"day_advanced") and bus.is_connected(&"day_advanced", _on_day_advanced):
 			bus.disconnect(&"day_advanced", _on_day_advanced)
+		if bus.has_signal(&"time_changed") and bus.is_connected(&"time_changed", _on_time_changed):
+			bus.disconnect(&"time_changed", _on_time_changed)
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr != null and is_instance_valid(save_mgr) and save_mgr.has_signal(&"game_loaded"):
+		if save_mgr.is_connected(&"game_loaded", _on_save_game_loaded):
+			save_mgr.disconnect(&"game_loaded", _on_save_game_loaded)

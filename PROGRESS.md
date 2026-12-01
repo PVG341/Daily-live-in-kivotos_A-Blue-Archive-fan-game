@@ -341,6 +341,38 @@ Trước khi chuyển sang Phase 5, toàn bộ 60 scripts GDScript và 22 bộ t
   * Gỡ thuộc tính `visible = false` lưu trên node gốc của `student_interaction_overlay.tscn`, `student_roster_menu.tscn`, `phone_os.tscn`, `disclaimer_overlay.tscn` và `pause_menu.tscn` để hiển thị trực quan ngay trong giao diện 2D Editor (khi chạy game `_ready()` vẫn tự ẩn về trạng thái đóng).
 * **Kiểm thử Xác minh:** Bổ sung các assertion kiểm tra hiển thị `.tscn` 2D, độ trong suốt panel, co khít `GiftDrawer`/`FoodScroll`, khóa rộng `PhoneFrame`/`ContactsPanel`, nút `BackToTerminalButton`, ẩn/hiện `NameplateLabel`, và nội suy `_step_inworld_camera_exit()` vào `tests/test_ui_disclaimer_and_chibi.gd` và `tests/test_phase3b_hub_intimacy.gd`; toàn bộ **28/28 suite headless pass** (`0` `SCRIPT ERROR`, `0` fail, `0` `Object is locked`, `OBJECT_ORPHAN_NODE_COUNT == 0`) và cả 3 scene smoke-test thoát mã `0`.
 
+---
+
+## 19. Giai đoạn 3C — Vòng lặp Đời sống Hub Schale Hoàn chỉnh (Cửa hàng Angel 24, Crafting & Trang trí 3D, Shittim Chest, Chu kỳ Ngày/Đêm & Âm thanh/BGM)
+
+* **Hệ thống Âm thanh & Trình phát BGM Sạch Bản quyền (`AudioManager.gd`, `project.godot`, `SettingsManager.gd`, `settings_menu.tscn`, `phone_os.tscn`, `PhoneOSManager.gd`):**
+  * Đăng ký autoload **`AudioManager`** với 3 vòng lặp BGM chill synth/chime tổng hợp bằng GDScript (giữ tương thích tên track cho kiểm thử), tự động quét thư mục ngoài `mods/audio/bgm/` (`.ogg`/`.mp3`/`.wav`), và pool SFX cho mọi thao tác Hub (`buy`, `craft`, `place_furniture`, `remove_furniture`, `rotate`, `headpat`, `cheek_pinch`, `checkin`, `sleep_chime`, `curfew_alert`, `momotalk`, `ap_drink`).
+  * Bổ sung 3 thanh trượt **`MasterVolumeSlider`**, **`BGMVolumeSlider`**, **`SFXVolumeSlider`** vào `SettingsManager` và `settings_menu.tscn`; mở rộng tab `BGM` của `PhoneOS` với nút tạm dừng và quét nhạc mod.
+* **Cửa hàng Tiếp tế Angel 24 & Chế tạo Nội thất Thuần Vật lý 1F (`HubCatalogService.gd`, `HubStationInteractable.gd`, `SupplyShopOverlay.gd`, `supply_shop_overlay.tscn`, `FurnitureCraftingOverlay.gd`, `furniture_crafting_overlay.tscn`, `SaveManager.gd`):**
+  * Gắn `Angel24ShopStation` vào `LobbyReceptionDesk` tại sảnh tầng 1 để tiêu `SaveManager.credits` mua Nước Tăng Lực `+30 AP` (`ap_drink`, dùng trực tiếp trên tab `INVENTORY`), nguyên liệu chế tạo (`wood`, `fabric`, `steel`, `rare_alloy`, `crafting_material`), quà tặng và đồ ăn.
+  * Gắn `CraftingChamberStation` vào `CraftingMachine` tại phòng chế tạo tầng 1 để chế tạo 9 mẫu nội thất Schale qua `CraftingChamberManager`, lưu bền vững `owned_furniture` / `placed_furniture` trong `SaveManager` và tiêu tốn `+0.5h`.
+* **Chế độ Đặt Nội thất 3D Trực tiếp `[B]` (`OfficeDecorationController.gd`, `FurnitureMeshFactory.gd`, `office_build_overlay.tscn`, `OfficeBuildOverlay.gd`):**
+  * Bấm `[B]` trong Văn phòng Tầng 2 (`schale_building.tscn` / `schale_office.tscn`) bật camera góc nhìn xéo, lưới sàn 8×8, bóng ghost xanh/đỏ theo chuột (`[R]` xoay 90°, click trái đặt, click phải thu hồi), chặn đặt đè bàn Sensei/ghế/cửa/bếp/sofa, hỗ trợ mod `mods/furniture/<id>.glb`, đồng bộ trực tiếp `office_comfort_score` lên `HUD` và `VisitorSpawner`.
+* **Không gian Ảo Shittim Chest (`shittim_chest_space.tscn`, `ShittimChestSpaceManager.gd`, `phone_os.tscn`):**
+  * Mở từ nút **`✦ Shittim Chest`** trên `PhoneOS` (hoặc `F1`): dựng lớp học bầu trời xanh 3D kèm **Arona** & **Plana** (`Arona.glb`/`Plana.glb` hoặc proxy), kéo/click 3D trực tiếp để Xoa đầu / Véo má / Chọc / Trò chuyện, **Điểm danh Hằng ngày (`+600 Credits` + nguyên liệu/quà, 1 lần/ngày)** và giải phóng sạch khỏi RAM khi thoát.
+* **Chu kỳ Ngày/Đêm 4 Buổi, Ghế Sofa Nghỉ ngơi & Giới nghiêm 3:00 AM (`HubLightingController.gd`, `DayCycleManager.gd`, `RestSofaOverlay.gd`, `rest_sofa_overlay.tscn`, `HUDManager.gd`, `hud.tscn`, `CombatArenaController.gd`, `CookingStation.gd`, `StudentInteractionOverlay.gd`):**
+  * Tiến giờ theo hoạt động (`+2.5h` Phó bản, `+0.5h` Nấu ăn / Chế tạo nội thất / Tương tác cận cảnh), đổi ánh sáng & bầu trời mượt mà qua 4 buổi (`MORNING` / `AFTERNOON` / `EVENING` / `NIGHT`), đặt `RestSofaStation` ở Văn phòng 2F (`Chợp mắt +2h` hoặc `Nghỉ qua ngày mới` hồi 100% AP), và hiển thị thông báo HUD + chuông cảnh báo khi vượt giới nghiêm 03:00 AM (`10:30 AM`, `70%` AP).
+* **Kiểm thử Xác minh:** Bổ sung bộ kiểm thử end-to-end `tests/test_phase3c_hub_lifestyle.gd`; toàn bộ **29/29 bộ kiểm thử headless pass** (`0` `SCRIPT ERROR`, `0` fail, `0` `Object is locked`, `OBJECT_ORPHAN_NODE_COUNT == 0`) và cả 3 scene chính (`schale_building.tscn`, `schale_office.tscn`, `combat_arena.tscn`) đều smoke-test sạch `0` lỗi.
+
+### 19b. Nâng cấp & Đánh bóng Giai đoạn 3C (Build Mode 12×10, Phòng Angel 24 Tầng 1 & Shittim Chest Đi lại Tự do)
+* **Nâng cấp Chế độ Đặt Nội thất 3D (`OfficeDecorationController.gd`, `OfficeBuildOverlay.gd`, `office_build_overlay.tscn`, `HubSceneController.gd`):**
+  * Mở rộng lưới sàn từ 8×8 lên toàn bộ diện tích phòng **12×10** (căn giữa lại `BuildCamera3D` và cập nhật `reserved_cells` quanh bàn Sensei, cửa ra vào, bếp và sofa).
+  * Bổ sung công cụ **`BuildTool.SELECT_MOVE`** (`SelectMoveToolButton`, `[1]`), **`BuildTool.REMOVE`** (`RemoveToolButton`, `[2]`/`[X]`/`[Delete]`), nút **`RecallAllButton` ("Thu hồi hết")**, nhấc trực tiếp nội thất đã đặt bằng click trái (`pick_up_placed_at()`, `store_carried_to_inventory()`), và `BuildHoverTile` tô sáng ô đang trỏ.
+  * Khắc phục hai lỗi giao diện thực nghiệm: ép màu chữ sáng cho `EmptyPaletteHintLabel` trên nền xanh đậm và ẩn prompt `[E] Sit` của Sensei khi đang ở Build Mode.
+* **Phòng Cửa hàng Angel 24 Riêng Tầng 1 & NPC Thu ngân Sora (`schale_building.tscn`, `Angel24ClerkNPC.gd`, `ClerkInteractionOverlay.gd`, `clerk_interaction_overlay.tscn`, `HubSceneController.gd`):**
+  * Tách tường Bắc sảnh tầng 1 để mở phòng **`Angel24StoreWing`** có cửa trượt **`Angel24StoreDoor`**, quầy thu ngân (`CheckoutCounter`), kệ hàng, tủ nước giải khát (`BeverageCooler`) và vùng hiển thị **`StoreVisibilityZone`**.
+  * Tạo NPC thu ngân **Sora** (`Angel24ClerkSora`) dùng giao diện tương tác trực tiếp trong thế giới 3D **`ClerkInteractionOverlay`** (menu thả xuống nền trong suốt + hộp thoại thủy tinh góc dưới: **`Trò chuyện`**, **`Mua hàng`** mở `SupplyShopOverlay`, **`Rời đi`** có camera thu hồi mượt hoặc tự đóng khi bước ra xa).
+* **Không gian Ảo Shittim Chest Đi lại Tự do với Arona & Plana (`shittim_chest_space.tscn`, `ShittimChestSpaceManager.gd`, `StudentCatalogService.gd`, `ModelAssetLoader.gd`, `HubSceneController.gd`):**
+  * Chuyển `ShittimChestSpaceManager` sang `free_walk_mode` với lớp học `12×10m` có va chạm vật lý đầy đủ; tạm ẩn/khôi phục `WorldEnvironment` & `DirectionalLight3D` của Hub (`_stash_hub_environment()` / `_restore_hub_environment()`) và dịch chuyển + khôi phục vị trí Sensei khi vào/thoát.
+  * Bổ sung hồ sơ `"arona"` / `"plana"` (`_MASCOT_PROFILES` & `STUDENT_SKIN_GLB_MAP`), spawn `AronaNPC` & `PlanaNPC` (tương thích đầy đủ `StudentInteractionOverlay`: Trò chuyện, Tương tác cận cảnh Xoa đầu/Véo má/Tặng quà/Mời ăn, Mở thông tin) kèm 2 trạm **`DailyCheckinStation`** (`+600 Credits` 1 lần/ngày) và **`ShittimExitStation`**; giữ nguyên khả năng tương thích ngược của `tests/test_shittim_chest_space.gd`.
+* **Kiểm thử Xác minh Sau Đánh bóng:** Mở rộng `tests/test_phase3c_hub_lifestyle.gd` kiểm chứng `clerk_interaction_overlay.tscn`, phòng Angel 24 + Sora, lưới Build Mode `12×10` (`SELECT_MOVE`, `store_carried_to_inventory`, `remove_all_placed`), và Shittim Chest đi lại tự do (`AronaNPC` closeup, `DailyCheckinStation`, `ShittimExitStation`, `OBJECT_ORPHAN_NODE_COUNT == 0`); chạy lại **29/29 bộ test headless pass** và smoke-test `--quit-after 60` trên cả 3 scene chính đạt `EXIT=0` (`0` `SCRIPT ERROR`, `0` `Object is locked`).
+
+
 
 
 

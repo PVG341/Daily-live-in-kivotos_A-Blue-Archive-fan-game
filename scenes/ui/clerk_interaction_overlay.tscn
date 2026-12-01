@@ -1,0 +1,114 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/ClerkInteractionOverlay.gd" id="1_clerk_ui"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dropdown_transparent"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.05, 0.1, 0.2, 0)
+border_color = Color(0.09, 0.6, 0.96, 0)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialogue_glass"]
+content_margin_left = 18.0
+content_margin_top = 12.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+bg_color = Color(0.05, 0.11, 0.2, 0.38)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.16, 0.72, 1, 0.78)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="ClerkInteractionOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_clerk_ui")
+
+[node name="DropdownAnchorPanel" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 0
+offset_left = 730.0
+offset_top = 180.0
+offset_right = 1010.0
+offset_bottom = 390.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_dropdown_transparent")
+
+[node name="MenuVBox" type="VBoxContainer" parent="DropdownAnchorPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderLabel" type="Label" parent="DropdownAnchorPanel/MenuVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.94, 1, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.09, 0.18, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "SORA  •  ANGEL 24 (TẦNG 1)"
+
+[node name="TalkClerkButton" type="Button" parent="DropdownAnchorPanel/MenuVBox"]
+custom_minimum_size = Vector2(260, 42)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "💬 Trò chuyện"
+
+[node name="OpenShopButton" type="Button" parent="DropdownAnchorPanel/MenuVBox"]
+custom_minimum_size = Vector2(260, 42)
+layout_mode = 2
+text = "🛒 Mua hàng (Cửa hàng Tiếp tế)"
+
+[node name="LeaveClerkButton" type="Button" parent="DropdownAnchorPanel/MenuVBox"]
+custom_minimum_size = Vector2(260, 38)
+layout_mode = 2
+text = "👋 Rời đi"
+
+[node name="DialogueBox" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -420.0
+offset_top = -132.0
+offset_right = 420.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_dialogue_glass")
+
+[node name="DialogueVBox" type="VBoxContainer" parent="DialogueBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ClerkNameLabel" type="Label" parent="DialogueBox/DialogueVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.92, 1, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.09, 0.18, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 17
+text = "Sora — Angel 24"
+
+[node name="DialogueTextLabel" type="Label" parent="DialogueBox/DialogueVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.97, 0.99, 1, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.09, 0.18, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 16
+text = "Xin chào Sensei! Hôm nay Sensei cần tiếp tế gì ở Angel 24 ạ?"
+autowrap_mode = 3

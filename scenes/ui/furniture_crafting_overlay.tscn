@@ -1,0 +1,91 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/FurnitureCraftingOverlay.gd" id="1_craft"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+[ext_resource type="Shader" path="res://shaders/ui_halftone_tech.gdshader" id="3_halftone"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_craft_bg"]
+shader = ExtResource("3_halftone")
+shader_parameter/base_color = Color(0.953, 0.976, 0.996, 0.99)
+shader_parameter/dot_color = Color(0.094, 0.596, 0.961, 0.12)
+shader_parameter/stripe_color = Color(0.094, 0.596, 0.961, 0.06)
+shader_parameter/dot_spacing = 18.0
+shader_parameter/dot_radius = 2.0
+
+[node name="FurnitureCraftingOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_craft")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.16, 0.65)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CraftingPanel" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(900, 540)
+layout_mode = 2
+
+[node name="TechBg" type="ColorRect" parent="CenterContainer/CraftingPanel"]
+show_behind_parent = true
+material = SubResource("ShaderMaterial_craft_bg")
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/CraftingPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/CraftingPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CraftingTitleLabel" type="Label" parent="CenterContainer/CraftingPanel/VBoxContainer/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SchaleTitleLabel"
+text = "CRAFTING CHAMBER  //  CHẾ TẠO NỘI THẤT VĂN PHÒNG (TẦNG 1)"
+
+[node name="CloseCraftingButton" type="Button" parent="CenterContainer/CraftingPanel/VBoxContainer/HeaderRow"]
+custom_minimum_size = Vector2(110, 36)
+layout_mode = 2
+text = "[ESC] Đóng"
+
+[node name="CraftingMaterialsLabel" type="Label" parent="CenterContainer/CraftingPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.055, 0.36, 0.72, 1)
+text = "Kho vật liệu:"
+autowrap_mode = 3
+
+[node name="CraftingStatusLabel" type="Label" parent="CenterContainer/CraftingPanel/VBoxContainer"]
+layout_mode = 2
+text = "Chọn bản thiết kế nội thất để chế tạo (+0.5h)."
+autowrap_mode = 3
+
+[node name="CraftingScroll" type="ScrollContainer" parent="CenterContainer/CraftingPanel/VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="CraftingRecipesBox" type="VBoxContainer" parent="CenterContainer/CraftingPanel/VBoxContainer/CraftingScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

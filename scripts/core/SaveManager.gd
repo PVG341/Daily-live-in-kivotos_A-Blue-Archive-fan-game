@@ -42,6 +42,9 @@ var claimed_overflow_gift_day: int = 0
 var starter_pack_claimed: bool = false
 var momotalk_history: Dictionary = {}
 var invited_office_students: Array[String] = []
+var owned_furniture: Dictionary = {}
+var placed_furniture: Array = []
+var claimed_daily_checkin_day: int = 0
 
 func _init() -> void:
 	save_dir = get_save_root_dir()
@@ -132,7 +135,95 @@ func add_inventory_item(item_id: String, quantity: int) -> void:
 
 func add_credits(amount: int) -> int:
 	credits += maxi(0, amount)
+	var bus := _get_event_bus()
+	if bus != null and bus.has_signal("credits_changed"):
+		bus.credits_changed.emit(credits)
 	return credits
+
+func spend_credits(amount: int) -> bool:
+	if amount < 0 or credits < amount:
+		return false
+	credits -= amount
+	var bus := _get_event_bus()
+	if bus != null and bus.has_signal("credits_changed"):
+		bus.credits_changed.emit(credits)
+	return true
+
+func add_furniture_item(furniture_id: String, qty: int = 1) -> void:
+	var clean_id: String = furniture_id.strip_edges()
+	if clean_id.is_empty() or qty <= 0:
+		return
+	owned_furniture[clean_id] = maxi(0, int(owned_furniture.get(clean_id, 0))) + qty
+
+func get_furniture_qty(furniture_id: String) -> int:
+	return maxi(0, int(owned_furniture.get(furniture_id.strip_edges(), 0)))
+
+func consume_furniture_item(furniture_id: String, qty: int = 1) -> bool:
+	var clean_id: String = furniture_id.strip_edges()
+	if clean_id.is_empty() or qty <= 0:
+		return false
+	var have: int = get_furniture_qty(clean_id)
+	if have < qty:
+		return false
+	var remain: int = have - qty
+	if remain <= 0:
+		owned_furniture.erase(clean_id)
+	else:
+		owned_furniture[clean_id] = remain
+	return true
+
+func get_inventory_counts_dict() -> Dictionary:
+	var counts: Dictionary = {}
+	for entry in inventory:
+		if entry is Dictionary:
+			var iid: String = str((entry as Dictionary).get("id", ""))
+			var q: int = maxi(0, int((entry as Dictionary).get("qty", 0)))
+			if not iid.is_empty() and q > 0:
+				counts[iid] = int(counts.get(iid, 0)) + q
+	return counts
+
+func apply_inventory_counts_dict(counts: Dictionary) -> void:
+	inventory.clear()
+	for raw_id in counts.keys():
+		var iid: String = str(raw_id)
+		var q: int = int(counts[raw_id])
+		if not iid.is_empty() and q > 0:
+			inventory.append({"id": iid, "qty": q})
+
+func use_ap_drink(day_cycle_override: Node = null) -> Dictionary:
+	if get_inventory_item_qty("ap_drink") < 1:
+		return {"ok": false, "error": "NO_ITEM"}
+	var dcm: Node = day_cycle_override if day_cycle_override != null else _get_day_cycle_manager()
+	if dcm == null:
+		return {"ok": false, "error": "NO_DAY_CYCLE"}
+	var cur_ap: int = int(dcm.get(&"current_ap")) if &"current_ap" in dcm else 0
+	var max_ap_val: int = int(dcm.get(&"max_ap")) if &"max_ap" in dcm else 100
+	if cur_ap >= max_ap_val:
+		return {"ok": false, "error": "AP_FULL"}
+	if not consume_inventory_item("ap_drink", 1):
+		return {"ok": false, "error": "CONSUME_FAILED"}
+	if dcm.has_method(&"restore_ap"):
+		dcm.call(&"restore_ap", 30)
+	var after_ap: int = int(dcm.get(&"current_ap")) if &"current_ap" in dcm else mini(max_ap_val, cur_ap + 30)
+	return {"ok": true, "restored": 30, "current_ap": after_ap}
+
+func claim_daily_checkin(day_cycle_override: Node = null) -> Dictionary:
+	var dcm: Node = day_cycle_override if day_cycle_override != null else _get_day_cycle_manager()
+	var day_now: int = int(dcm.get(&"current_day")) if (dcm != null and &"current_day" in dcm) else current_day
+	if day_now <= 0:
+		day_now = 1
+	if claimed_daily_checkin_day == day_now:
+		return {"ok": false, "already_claimed": true, "day": day_now}
+	claimed_daily_checkin_day = day_now
+	add_credits(600)
+	add_inventory_item("crafting_material", 2)
+	add_inventory_item("gift_flower_bouquet", 1)
+	return {
+		"ok": true,
+		"day": day_now,
+		"credits": 600,
+		"items": {"crafting_material": 2, "gift_flower_bouquet": 1},
+	}
 
 func get_inventory_item_qty(item_id: String) -> int:
 	if item_id.is_empty():
@@ -301,6 +392,11 @@ func grant_starter_pack_if_needed() -> bool:
 	add_inventory_item("bento", 1)
 	add_inventory_item("ramen", 1)
 	add_inventory_item("crafting_material", 3)
+	add_inventory_item("ap_drink", 1)
+	add_inventory_item("wood", 4)
+	add_inventory_item("fabric", 3)
+	add_inventory_item("steel", 2)
+	add_furniture_item("potted_ficus", 1)
 	if credits < 600:
 		credits = 600
 	return true
@@ -318,6 +414,9 @@ func craft_gift_item(item_id: String, material_cost: int = 1, credit_cost: int =
 	if mat_need > 0 and not consume_inventory_item("crafting_material", mat_need):
 		return {"ok": false, "error": "Không thể trừ nguyên liệu"}
 	credits = maxi(0, credits - cr_need)
+	var bus := _get_event_bus()
+	if bus != null and bus.has_signal("credits_changed"):
+		bus.credits_changed.emit(credits)
 	add_inventory_item(item_id, 1)
 	return {"ok": true, "item_id": item_id, "credits": credits}
 
@@ -464,6 +563,9 @@ func serialize_game_state() -> Dictionary:
 		"starter_pack_claimed": starter_pack_claimed,
 		"momotalk_history": momotalk_history.duplicate(true),
 		"invited_office_students": invited_office_students.duplicate(),
+		"owned_furniture": owned_furniture.duplicate(true),
+		"placed_furniture": placed_furniture.duplicate(true),
+		"claimed_daily_checkin_day": claimed_daily_checkin_day,
 		"current_zone": current_zone,
 		"playtime": playtime
 	}
@@ -551,6 +653,18 @@ func deserialize_game_state(data: Dictionary) -> bool:
 			var inv_sid: String = str(raw_inv_sid)
 			if not inv_sid.is_empty() and not invited_office_students.has(inv_sid):
 				invited_office_students.append(inv_sid)
+	owned_furniture.clear()
+	if state_data.has("owned_furniture") and state_data["owned_furniture"] is Dictionary:
+		for raw_fid in (state_data["owned_furniture"] as Dictionary):
+			var q: int = int((state_data["owned_furniture"] as Dictionary)[raw_fid])
+			if q > 0 and not str(raw_fid).is_empty():
+				owned_furniture[str(raw_fid)] = q
+	placed_furniture.clear()
+	if state_data.has("placed_furniture") and state_data["placed_furniture"] is Array:
+		for raw_p in (state_data["placed_furniture"] as Array):
+			if raw_p is Dictionary:
+				placed_furniture.append((raw_p as Dictionary).duplicate(true))
+	claimed_daily_checkin_day = int(state_data.get("claimed_daily_checkin_day", 0))
 	if state_data.has("current_zone"):
 		current_zone = str(state_data["current_zone"])
 	if state_data.has("playtime"):
@@ -565,6 +679,12 @@ func deserialize_game_state(data: Dictionary) -> bool:
 			bus.ap_changed.emit(current_ap, max_ap)
 		if bus.has_signal("day_advanced"):
 			bus.day_advanced.emit(current_day, false)
+		if bus.has_signal("credits_changed"):
+			bus.credits_changed.emit(credits)
+		if bus.has_signal("time_changed"):
+			var tod_val: String = str(dcm.call(&"get_time_of_day")) if (dcm != null and dcm.has_method(&"get_time_of_day")) else "MORNING"
+			var hr_val: float = float(dcm.get(&"current_hour")) if (dcm != null and &"current_hour" in dcm) else current_hour
+			bus.time_changed.emit(hr_val, tod_val)
 
 	return true
 

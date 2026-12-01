@@ -1,0 +1,108 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/OfficeBuildOverlay.gd" id="1_build_ui"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+
+[node name="OfficeBuildOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_build_ui")
+
+[node name="TopBarPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 14.0
+offset_top = 12.0
+offset_right = -14.0
+offset_bottom = 78.0
+grow_horizontal = 2
+theme_type_variation = &"SchaleDarkPanel"
+
+[node name="TopHBox" type="HBoxContainer" parent="TopBarPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleVBox" type="VBoxContainer" parent="TopBarPanel/TopHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="BuildTitleLabel" type="Label" parent="TopBarPanel/TopHBox/TitleVBox"]
+layout_mode = 2
+theme_type_variation = &"SchaleLightLabel"
+theme_override_font_size = 15
+text = "TRANG TRÍ VĂN PHÒNG 3D  //  Click trái: Đặt hoặc Chọn | Chuột phải: Thu hồi"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="BuildStatusLabel" type="Label" parent="TopBarPanel/TopHBox/TitleVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.94, 1, 1)
+theme_override_font_size = 13
+text = "Di chuột lên lưới để chọn vị trí đặt hoặc nhấc đồ có sẵn."
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="ComfortValueLabel" type="Label" parent="TopBarPanel/TopHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.42, 1)
+theme_override_font_size = 15
+text = "Comfort: 500"
+vertical_alignment = 1
+
+[node name="SelectMoveToolButton" type="Button" parent="TopBarPanel/TopHBox"]
+custom_minimum_size = Vector2(148, 36)
+layout_mode = 2
+text = "✋ Di chuyển [1]"
+
+[node name="RemoveToolButton" type="Button" parent="TopBarPanel/TopHBox"]
+custom_minimum_size = Vector2(128, 36)
+layout_mode = 2
+text = "🗑 Thu hồi [X]"
+
+[node name="RecallAllButton" type="Button" parent="TopBarPanel/TopHBox"]
+custom_minimum_size = Vector2(114, 36)
+layout_mode = 2
+text = "↩ Thu hồi hết"
+
+[node name="RotateButton" type="Button" parent="TopBarPanel/TopHBox"]
+custom_minimum_size = Vector2(108, 36)
+layout_mode = 2
+text = "[R] Xoay 90°"
+
+[node name="ExitBuildButton" type="Button" parent="TopBarPanel/TopHBox"]
+custom_minimum_size = Vector2(112, 36)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "[B / ESC] Thoát"
+
+[node name="BottomDockPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -90.0
+offset_right = -14.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"SchaleDarkPanel"
+
+[node name="PaletteScroll" type="ScrollContainer" parent="BottomDockPanel"]
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="PaletteItemsBox" type="HBoxContainer" parent="BottomDockPanel/PaletteScroll"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10

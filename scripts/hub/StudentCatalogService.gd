@@ -140,6 +140,56 @@ const _ITEM_CATALOG: Dictionary = {
 		"buff": {"hp_mult": 1.08, "atk_mult": 1.08, "def_mult": 1.08, "label": "Hậu cần Schale (+8% HP/ATK/DEF)"},
 		"description": "Gói tiếp tế chiến trường tiêu chuẩn của Schale.",
 	},
+	# Vật phẩm tiêu hao & nguyên liệu chế tạo
+	"ap_drink": {
+		"id": "ap_drink",
+		"name": "Nước Tăng Lực Schale (+30 AP)",
+		"category": "CONSUMABLE",
+		"bond_bonus": 0,
+		"description": "Thức uống phục hồi nhanh 30 AP cho Sensei sử dụng ngay tại Kho đồ.",
+	},
+	"crafting_material": {
+		"id": "crafting_material",
+		"name": "Nguyên liệu Chế tạo Tổng hợp",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Linh kiện đa dụng dùng để chế tạo quà tặng và nội thất Schale.",
+	},
+	"wood": {
+		"id": "wood",
+		"name": "Gỗ Sồi Schale",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Gỗ hoàn thiện chất lượng cao dùng tại Crafting Chamber.",
+	},
+	"fabric": {
+		"id": "fabric",
+		"name": "Vải Bông Mềm",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Chất liệu vải êm ái dùng làm thảm, rèm và sofa văn phòng.",
+	},
+	"steel": {
+		"id": "steel",
+		"name": "Thép Kỹ thuật Kivotos",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Khung thép nhẹ chịu lực cho bàn tủ và thiết bị điện tử.",
+	},
+	"rare_alloy": {
+		"id": "rare_alloy",
+		"name": "Hợp kim Hiếm Millennium",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Hợp kim công nghệ cao dùng chế tạo máy móc và tủ trưng bày.",
+	},
+	"abyss_relic": {
+		"id": "abyss_relic",
+		"name": "Cổ vật Thử thách Abyss",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Chiến lợi phẩm hiếm thu được từ các phó bản cấp cao.",
+	},
 }
 
 const _BUILTIN_PROFILES: Dictionary = {
@@ -640,6 +690,125 @@ const _BUILTIN_PROFILES: Dictionary = {
 	},
 }
 
+const _MASCOT_PROFILES: Dictionary = {
+	"arona": {
+		"id": "arona",
+		"student_name": "Arona",
+		"full_name": "Arona (Shittim Chest OS)",
+		"club": "Shittim Chest Virtual Classroom",
+		"role": StudentData.CombatRole.BUFFER,
+		"squad_slot": StudentData.SquadSlot.SPECIAL,
+		"weapon_class": "OS",
+		"base_hp": 1000,
+		"base_atk": 120,
+		"base_def": 80,
+		"base_speed": 4.8,
+		"attack_range": 10.0,
+		"body_color": Color(0.28, 0.76, 0.98),
+		"accent_color": Color(0.95, 0.98, 1.0),
+		"halo_color": Color(0.25, 0.88, 1.0),
+		"favorite_gift": "gift_flower_bouquet",
+		"favorite_food": "parfait",
+		"skins": [
+			{"id": "default", "label": "Đồng phục Shittim Chest", "body_color": Color(0.28, 0.76, 0.98), "accent_color": Color(0.95, 0.98, 1.0), "halo_color": Color(0.25, 0.88, 1.0)},
+			{"id": "casual", "label": "Sắc xanh Bầu trời", "body_color": Color(0.45, 0.86, 1.0), "accent_color": Color(1.0, 0.86, 0.45), "halo_color": Color(0.55, 0.95, 1.0)},
+		],
+		"greetings": {
+			"MORNING": "Chào buổi sáng Sensei~! Bầu trời xanh trong Shittim Chest hôm nay đẹp lắm đó!",
+			"AFTERNOON": "Chào buổi chiều Sensei! Arona đang trực hệ thống nè, Sensei ghé thăm em hả?",
+			"EVENING": "Chào buổi tối Sensei! Cảm ơn Sensei hôm nay đã hướng dẫn các bạn học sinh vất vả rồi!",
+			"NIGHT": "Sensei ơi, sắp khuya lắm rồi đó! Nhớ nghỉ ngơi trước 03:00 AM kẻo bị phạt giảm AP nha!",
+		},
+		"talk_lines": [
+			"Arona luôn theo dõi lịch trình và cổ vũ Sensei từng ngày từ bên trong lớp học này đó~!",
+			"Món tráng miệng ngọt mát là nhất luôn! Khi nào rảnh Sensei nhớ khao Arona một ly nha!",
+			"Bức vẽ cổ vũ Sensei lần trước em vẫn treo ngay cạnh bảng đen trong lớp học đấy!",
+		],
+		"headpat_reactions": [
+			"Ehehe~ Tay Sensei ấm áp thật đấy! Xoa nữa đi Sensei~",
+			"Uwaa~ Được Sensei khen và xoa đầu thích quá đi mất!",
+		],
+		"cheek_pinch_reactions": [
+			"Ái chà!! Má Arona không phải bánh mochi đâu mà Sensei kéo hoài vậy!!",
+		],
+		"gift_reactions": {
+			"favorite": "Whoa!! Hoa tươi đẹp quá đi mất! Arona sẽ đặt lên bục lớp học ngắm mỗi ngày!",
+			"normal": "Cảm ơn Sensei nhiều lắm! Quà của Sensei em quý nhất luôn!",
+		},
+		"feed_reactions": {
+			"favorite": "Matcha Parfait!! Tuyệt vời ông mặt trời! Em hết buồn ngủ luôn rồi nè Sensei~",
+			"normal": "Ngon quá đi mất~ Cảm ơn Sensei nhiều nha!",
+		},
+		"farewell_line": "Lúc nào nhớ Arona cứ mở Tablet bước vào lớp học nha Sensei~!",
+		"combat_stats": {
+			"hp": 1000, "atk": 120, "def": 80, "speed": 4.8, "range": 10.0,
+			"ex_skill_name": "Shittim Shield Protocol",
+			"ex_skill_cost": 0,
+			"ex_skill_desc": "Hỗ trợ điều phối thông tin tác chiến và điểm danh hằng ngày từ Shittim Chest.",
+		},
+		"momotalk_threads": [],
+		"bond_quests": {},
+	},
+	"plana": {
+		"id": "plana",
+		"student_name": "Plana",
+		"full_name": "Plana (A.R.O.N.A. Subsystem)",
+		"club": "Shittim Chest Virtual Classroom",
+		"role": StudentData.CombatRole.BUFFER,
+		"squad_slot": StudentData.SquadSlot.SPECIAL,
+		"weapon_class": "OS",
+		"base_hp": 1000,
+		"base_atk": 125,
+		"base_def": 85,
+		"base_speed": 4.8,
+		"attack_range": 10.0,
+		"body_color": Color(0.84, 0.80, 0.94),
+		"accent_color": Color(0.18, 0.20, 0.30),
+		"halo_color": Color(0.95, 0.48, 0.72),
+		"favorite_gift": "gift_flower_bouquet",
+		"favorite_food": "coffee",
+		"skins": [
+			{"id": "default", "label": "Shittim Subsystem", "body_color": Color(0.84, 0.80, 0.94), "accent_color": Color(0.18, 0.20, 0.30), "halo_color": Color(0.95, 0.48, 0.72)},
+			{"id": "tactical", "label": "Trực chiến Tối", "body_color": Color(0.18, 0.20, 0.30), "accent_color": Color(0.95, 0.48, 0.72), "halo_color": Color(0.65, 0.88, 1.0)},
+		],
+		"greetings": {
+			"MORNING": "Chào buổi sáng, Sensei. Toàn bộ thông số của Shittim Chest đều ổn định.",
+			"AFTERNOON": "Báo cáo buổi chiều: các kênh liên lạc Kivotos đang hoạt động bình thường, Sensei.",
+			"EVENING": "Chào buổi tối, Sensei. Đề xuất tổng kết công việc sớm và nghỉ ngơi hợp lý.",
+			"NIGHT": "Cảnh báo giờ giới nghiêm 03:00 AM đang đến gần, Sensei. Vui lòng đi ngủ sớm.",
+		},
+		"talk_lines": [
+			"Độ tin cậy dự báo tuyến đường hành quân đã tăng thêm nhờ dữ liệu thực chiến của Sensei.",
+			"Nếu Sensei thấy mệt, không gian Shittim Chest luôn là nơi yên tĩnh để phục hồi tinh thần.",
+			"Đừng bỏ quên phần thưởng điểm danh mỗi ngày tại bục trung tâm nhé, Sensei.",
+		],
+		"headpat_reactions": [
+			"...Cảm ơn Sensei. Tín hiệu xúc giác đã được ghi nhận. Chỉ số tâm trạng đang tăng.",
+			"...Tay Sensei khá ấm. Em không ghét cảm giác này đâu ạ.",
+		],
+		"cheek_pinch_reactions": [
+			"Sensei, kéo má không giúp tăng hiệu suất xử lý chiến thuật đâu... xin hãy dừng lại ạ.",
+		],
+		"gift_reactions": {
+			"favorite": "Một bó hoa đẹp. Cảm ơn Sensei... em sẽ bảo quản cẩn thận trong lớp học.",
+			"normal": "Đã tiếp nhận vật phẩm kỷ niệm từ Sensei. Rất trân trọng ạ.",
+		},
+		"feed_reactions": {
+			"favorite": "Cà phê pha rất vừa vị... Tỉnh táo hẳn lên rồi. Cảm ơn Sensei.",
+			"normal": "Đã tiếp nhận bữa ăn. Hương vị khá dễ chịu ạ, Sensei.",
+		},
+		"farewell_line": "Chế độ chờ sẵn sàng. Em sẽ luôn ở đây khi Sensei cần hỗ trợ.",
+		"combat_stats": {
+			"hp": 1000, "atk": 125, "def": 85, "speed": 4.8, "range": 10.0,
+			"ex_skill_name": "Tactical Sync Link",
+			"ex_skill_cost": 0,
+			"ex_skill_desc": "Phân tích tình trạng hệ thống và nhắc nhở giờ giấc cho Sensei.",
+		},
+		"momotalk_threads": [],
+		"bond_quests": {},
+	},
+}
+
 func get_all_student_ids(mod_loader: Node = null) -> Array[String]:
 	var ids: Array[String] = []
 	for bid in BUILTIN_STUDENT_IDS:
@@ -661,6 +830,9 @@ func get_student_profile(student_id: String, mod_loader: Node = null) -> Diction
 	if _BUILTIN_PROFILES.has(student_id):
 		var base_prof: Dictionary = _BUILTIN_PROFILES[student_id]
 		return base_prof.duplicate(true)
+	if _MASCOT_PROFILES.has(student_id):
+		var mascot_prof: Dictionary = _MASCOT_PROFILES[student_id]
+		return mascot_prof.duplicate(true)
 
 	var ml: Node = _resolve_mod_loader(mod_loader)
 	if ml != null and (&"loaded_students" in ml):

@@ -14,6 +14,9 @@ signal back_requested()
 @onready var bloom_checkbox: CheckBox = $SettingsPanel/VBoxContainer/BloomCheckBox
 @onready var dof_checkbox: CheckBox = $SettingsPanel/VBoxContainer/DOFCheckBox
 @onready var particles_checkbox: CheckBox = $SettingsPanel/VBoxContainer/ParticlesCheckBox
+@onready var master_vol_slider: HSlider = $SettingsPanel/VBoxContainer/MasterVolumeSlider
+@onready var bgm_vol_slider: HSlider = $SettingsPanel/VBoxContainer/BGMVolumeSlider
+@onready var sfx_vol_slider: HSlider = $SettingsPanel/VBoxContainer/SFXVolumeSlider
 @onready var apply_button: Button = $SettingsPanel/VBoxContainer/ApplyButton
 @onready var reset_button: Button = $SettingsPanel/VBoxContainer/ResetButton
 @onready var back_button: Button = $SettingsPanel/VBoxContainer/BackButton
@@ -44,6 +47,12 @@ func _sync_from_manager() -> void:
 	bloom_checkbox.button_pressed = mgr.bloom_enabled
 	dof_checkbox.button_pressed = mgr.dof_enabled
 	particles_checkbox.button_pressed = mgr.particles_enabled
+	if &\"master_volume\" in mgr:
+		master_vol_slider.value = float(mgr.get(&\"master_volume\"))
+	if &\"bgm_volume\" in mgr:
+		bgm_vol_slider.value = float(mgr.get(&\"bgm_volume\"))
+	if &\"sfx_volume\" in mgr:
+		sfx_vol_slider.value = float(mgr.get(&\"sfx_volume\"))
 
 func _on_apply_pressed() -> void:
 	var mgr: Node = _get_settings_manager()
@@ -54,6 +63,8 @@ func _on_apply_pressed() -> void:
 	mgr.apply_shadow_tier(shadow_tier_option.selected)
 	mgr.apply_max_active_students(int(max_students_spin.value))
 	mgr.apply_post_processing(bloom_checkbox.button_pressed, dof_checkbox.button_pressed, particles_checkbox.button_pressed)
+	if mgr.has_method(&\"apply_audio_volumes\"):
+		mgr.call(&\"apply_audio_volumes\", master_vol_slider.value, bgm_vol_slider.value, sfx_vol_slider.value)
 	mgr.save_settings()
 
 func _on_reset_pressed() -> void:
@@ -92,16 +103,16 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200.0
-offset_top = -240.0
-offset_right = 200.0
-offset_bottom = 240.0
+offset_left = -220.0
+offset_top = -305.0
+offset_right = 220.0
+offset_bottom = 305.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="SettingsPanel"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 5
 
 [node name="RenderScaleLabel" type="Label" parent="SettingsPanel/VBoxContainer"]
 layout_mode = 2
@@ -155,6 +166,39 @@ text = "Depth of Field"
 layout_mode = 2
 button_pressed = true
 text = "Particles"
+
+[node name="MasterVolumeLabel" type="Label" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+text = "Âm lượng Tổng (Master)"
+
+[node name="MasterVolumeSlider" type="HSlider" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.85
+
+[node name="BGMVolumeLabel" type="Label" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+text = "Nhạc nền (BGM)"
+
+[node name="BGMVolumeSlider" type="HSlider" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.7
+
+[node name="SFXVolumeLabel" type="Label" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+text = "Hiệu ứng Âm thanh (SFX)"
+
+[node name="SFXVolumeSlider" type="HSlider" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.85
 
 [node name="ApplyButton" type="Button" parent="SettingsPanel/VBoxContainer"]
 layout_mode = 2

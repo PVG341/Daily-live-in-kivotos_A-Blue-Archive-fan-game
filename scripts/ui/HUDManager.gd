@@ -6,15 +6,29 @@ var displayed_ap: int = 100
 var displayed_max_ap: int = 100
 var displayed_day: int = 1
 var displayed_credits: int = 0
+var displayed_clock: String = "07:00 • Sáng"
+var displayed_comfort: int = 500
 var displayed_interaction_prompt: String = ""
 
 var event_bus: Node = null
+var _notify_timer: float = 0.0
 
 func _ready() -> void:
+	var n_panel := find_child("NotificationPanel", true, false) as Control
+	if n_panel != null:
+		n_panel.visible = false
 	_connect_event_bus()
 	_connect_save_manager()
 	_sync_initial_state()
 	_refresh_labels()
+
+func _process(delta: float) -> void:
+	if _notify_timer > 0.0:
+		_notify_timer -= delta
+		if _notify_timer <= 0.0:
+			var n_panel := find_child("NotificationPanel", true, false) as Control
+			if n_panel != null:
+				n_panel.visible = false
 
 func update_ap(current: int, max_ap: int) -> void:
 	displayed_ap = current
@@ -36,6 +50,33 @@ func update_credits(amount: int) -> void:
 	if credits_label != null:
 		credits_label.text = "%d Credits" % amount
 
+func update_clock(hour: float, tod: String = "") -> void:
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if dcm != null and dcm.has_method(&"format_clock_string"):
+		displayed_clock = str(dcm.call(&"format_clock_string", hour, tod))
+	else:
+		var hh: int = int(floor(fposmod(hour, 24.0))) % 24
+		var mm: int = int(round((hour - floor(hour)) * 60.0)) % 60
+		displayed_clock = "%02d:%02d • %s" % [hh, mm, tod]
+	var clk_lbl := find_child("ClockLabel", true, false) as Label
+	if clk_lbl != null:
+		clk_lbl.text = displayed_clock
+
+func update_comfort(score: int) -> void:
+	displayed_comfort = score
+	var c_lbl := find_child("ComfortLabel", true, false) as Label
+	if c_lbl != null:
+		c_lbl.text = "Comfort: %d" % score
+
+func show_notification(message: String, duration: float = 4.0) -> void:
+	var n_panel := find_child("NotificationPanel", true, false) as Control
+	var n_lbl := find_child("NotificationLabel", true, false) as Label
+	if n_lbl != null:
+		n_lbl.text = message
+	if n_panel != null:
+		n_panel.visible = not message.strip_edges().is_empty()
+	_notify_timer = maxf(0.5, duration) if not message.strip_edges().is_empty() else 0.0
+
 func update_interaction_prompt(prompt_text: String) -> void:
 	displayed_interaction_prompt = prompt_text
 	var container := find_child("InteractionPromptContainer", true, false) as Control
@@ -55,6 +96,13 @@ func _refresh_labels() -> void:
 	update_ap(displayed_ap, displayed_max_ap)
 	update_day(displayed_day, false)
 	update_credits(displayed_credits)
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if dcm != null and &"current_hour" in dcm:
+		var tod_str: String = str(dcm.call(&"get_time_of_day")) if dcm.has_method(&"get_time_of_day") else "MORNING"
+		update_clock(float(dcm.get(&"current_hour")), tod_str)
+	else:
+		update_clock(7.0, "MORNING")
+	update_comfort(displayed_comfort)
 
 func _sync_initial_state() -> void:
 	if not is_inside_tree():
@@ -67,8 +115,11 @@ func _sync_initial_state() -> void:
 		if "current_day" in dcm:
 			displayed_day = int(dcm.current_day)
 	var sm := get_node_or_null("/root/SaveManager")
-	if sm != null and "credits" in sm:
-		displayed_credits = int(sm.credits)
+	if sm != null:
+		if "credits" in sm:
+			displayed_credits = int(sm.credits)
+		if "office_comfort_score" in sm:
+			displayed_comfort = int(sm.office_comfort_score)
 
 func _connect_event_bus() -> void:
 	var bus := _get_event_bus()
@@ -78,6 +129,10 @@ func _connect_event_bus() -> void:
 		bus.ap_changed.connect(update_ap)
 	if bus.has_signal("day_advanced") and not bus.day_advanced.is_connected(update_day):
 		bus.day_advanced.connect(update_day)
+	if bus.has_signal("time_changed") and not bus.time_changed.is_connected(update_clock):
+		bus.time_changed.connect(update_clock)
+	if bus.has_signal("credits_changed") and not bus.credits_changed.is_connected(update_credits):
+		bus.credits_changed.connect(update_credits)
 
 func _connect_save_manager() -> void:
 	if not is_inside_tree():
@@ -107,6 +162,10 @@ func _disconnect_signals() -> void:
 			bus.ap_changed.disconnect(update_ap)
 		if bus.has_signal("day_advanced") and bus.day_advanced.is_connected(update_day):
 			bus.day_advanced.disconnect(update_day)
+		if bus.has_signal("time_changed") and bus.time_changed.is_connected(update_clock):
+			bus.time_changed.disconnect(update_clock)
+		if bus.has_signal("credits_changed") and bus.credits_changed.is_connected(update_credits):
+			bus.credits_changed.disconnect(update_credits)
 	var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 	if sm != null and sm.has_signal("game_loaded") and sm.game_loaded.is_connected(_on_game_loaded):
 		sm.game_loaded.disconnect(_on_game_loaded)

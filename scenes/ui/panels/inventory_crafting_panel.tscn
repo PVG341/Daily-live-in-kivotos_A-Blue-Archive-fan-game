@@ -30,6 +30,10 @@ theme_override_font_size = 15
 text = "Credits: 0"
 autowrap_mode = 3
 
+[node name="InventoryActionsBox" type="VBoxContainer" parent="InventoryColumns/InventoryScroll/InventoryRoot"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
 [node name="InventoryItemsLabel" type="Label" parent="InventoryColumns/InventoryScroll/InventoryRoot"]
 layout_mode = 2
 text = "Kho vật phẩm:"

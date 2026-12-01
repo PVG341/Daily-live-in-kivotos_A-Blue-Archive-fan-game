@@ -18,6 +18,9 @@ var particles_enabled: bool = true
 var show_group_frame: bool = false
 var screen_shake_strength: float = 1.0
 var reduce_flashing: bool = false
+var master_volume: float = 0.85
+var bgm_volume: float = 0.70
+var sfx_volume: float = 0.85
 
 var _fallback_warned: bool = false
 
@@ -107,6 +110,16 @@ func apply_reduce_flashing(enabled: bool) -> void:
 	reduce_flashing = enabled
 	settings_changed.emit()
 
+func apply_audio_volumes(p_master: float, p_bgm: float, p_sfx: float) -> void:
+	master_volume = clampf(p_master, 0.0, 1.0)
+	bgm_volume = clampf(p_bgm, 0.0, 1.0)
+	sfx_volume = clampf(p_sfx, 0.0, 1.0)
+	if is_inside_tree():
+		var audio_mgr: Node = get_node_or_null("/root/AudioManager")
+		if audio_mgr != null and audio_mgr.has_method(&"apply_volumes"):
+			audio_mgr.call(&"apply_volumes", master_volume, bgm_volume, sfx_volume)
+	settings_changed.emit()
+
 func reset_to_defaults() -> void:
 	apply_render_scale(1.0)
 	apply_draw_distance(120.0)
@@ -116,6 +129,7 @@ func reset_to_defaults() -> void:
 	apply_show_group_frame(false)
 	apply_screen_shake_strength(1.0)
 	apply_reduce_flashing(false)
+	apply_audio_volumes(0.85, 0.70, 0.85)
 
 func to_dict() -> Dictionary:
 	return {
@@ -129,6 +143,9 @@ func to_dict() -> Dictionary:
 		"show_group_frame": show_group_frame,
 		"screen_shake_strength": screen_shake_strength,
 		"reduce_flashing": reduce_flashing,
+		"master_volume": master_volume,
+		"bgm_volume": bgm_volume,
+		"sfx_volume": sfx_volume,
 	}
 
 func from_dict(data: Dictionary) -> void:
@@ -152,6 +169,12 @@ func from_dict(data: Dictionary) -> void:
 		apply_screen_shake_strength(float(data["screen_shake_strength"]))
 	if data.has("reduce_flashing"):
 		reduce_flashing = bool(data["reduce_flashing"])
+	if data.has("master_volume") or data.has("bgm_volume") or data.has("sfx_volume"):
+		apply_audio_volumes(
+			float(data.get("master_volume", master_volume)),
+			float(data.get("bgm_volume", bgm_volume)),
+			float(data.get("sfx_volume", sfx_volume))
+		)
 	settings_changed.emit()
 
 func save_settings() -> bool:

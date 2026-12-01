@@ -1530,7 +1530,7 @@ func _finish_run(victory: bool) -> void:
 	if bool(active_run_config.get("launched_from_hub", false)):
 		var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 		if dcm != null and dcm.has_method(&"advance_time"):
-			dcm.call(&"advance_time", 1.0)
+			dcm.call(&"advance_time", 2.5)
 
 	var msg: String = "DUNGEON CLEARED! Victory!" if victory else "SQUAD DEFEATED!"
 	_update_status_banner(msg)

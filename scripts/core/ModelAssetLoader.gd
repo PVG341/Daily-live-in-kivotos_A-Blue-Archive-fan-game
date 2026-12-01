@@ -50,6 +50,14 @@ const STUDENT_SKIN_GLB_MAP: Dictionary = {
 		"casual": "Serina (Christmas).glb",
 		"tactical": "Serina.glb",
 	},
+	"arona": {
+		"default": "Arona.glb",
+		"casual": "Arona.glb",
+	},
+	"plana": {
+		"default": "Plana.glb",
+		"tactical": "Plana.glb",
+	},
 }
 
 const ENEMY_GLB_MAP: Dictionary = {

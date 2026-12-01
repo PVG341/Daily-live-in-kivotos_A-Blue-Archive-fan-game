@@ -30,6 +30,7 @@ signal sortie_launch_requested(mission_id: String, striker_ids: Array[String], s
 signal momotalk_replied(student_id: String, thread_id: String, reply_id: String)
 signal invite_office_requested(student_id: String)
 signal student_info_requested(student_id: String)
+signal shittim_chest_requested()
 
 var is_open: bool = false
 var active_tab: String = "CONTACTS"
@@ -130,6 +131,7 @@ func refresh_live_panels(day_cycle_override: Node = null, save_mgr_override: Nod
 	_refresh_missions_panel(dcm, save_mgr, mod_loader)
 	_refresh_inventory_panel(save_mgr)
 	_refresh_contacts_panel(save_mgr, mod_loader)
+	refresh_bgm_panel()
 
 func _wire_static_tablet_buttons() -> void:
 	if _static_buttons_wired:
@@ -138,6 +140,9 @@ func _wire_static_tablet_buttons() -> void:
 	var close_btn := find_child("CloseTabletButton", true, false) as Button
 	if close_btn != null and not close_btn.pressed.is_connected(toggle):
 		close_btn.pressed.connect(toggle)
+	var shittim_btn := find_child("OpenShittimButton", true, false) as Button
+	if shittim_btn != null and not shittim_btn.pressed.is_connected(_on_open_shittim_pressed):
+		shittim_btn.pressed.connect(_on_open_shittim_pressed)
 	var open_roster_btn := find_child("OpenRosterButton", true, false) as Button
 	if open_roster_btn != null and not open_roster_btn.pressed.is_connected(_on_open_roster_pressed):
 		open_roster_btn.pressed.connect(_on_open_roster_pressed)
@@ -156,6 +161,12 @@ func _wire_static_tablet_buttons() -> void:
 	var t_lum := find_child("TrackLuminousButton", true, false) as Button
 	if t_lum != null:
 		t_lum.pressed.connect(func() -> void: select_bgm_track("Luminous Memory"))
+	var stop_bgm_btn := find_child("StopBGMButton", true, false) as Button
+	if stop_bgm_btn != null:
+		stop_bgm_btn.pressed.connect(stop_bgm)
+	var rescan_bgm_btn := find_child("RescanBGMButton", true, false) as Button
+	if rescan_bgm_btn != null:
+		rescan_bgm_btn.pressed.connect(_on_rescan_bgm_pressed)
 
 func _build_missions_ui() -> void:
 	if _missions_ui_built:
@@ -376,18 +387,61 @@ func _refresh_inventory_panel(save_mgr: Node) -> void:
 	sum_lbl.text = "\n".join(lines)
 
 	var inv: Array = save_mgr.get(&"inventory") if &"inventory" in save_mgr else []
+	var owned_furn: Dictionary = save_mgr.get(&"owned_furniture") if &"owned_furniture" in save_mgr else {}
+	var inv_lines: PackedStringArray = []
 	if inv.is_empty():
-		items_lbl.text = "Kho vật phẩm: (Trống)"
+		inv_lines.append("Kho vật phẩm: (Trống)")
 	else:
-		var inv_lines: PackedStringArray = ["Kho vật phẩm & Chiến lợi phẩm:"]
+		inv_lines.append("Kho vật phẩm & Chiến lợi phẩm:")
 		for entry in inv:
 			if entry is Dictionary:
 				var eid: String = str(entry.get("id", "?"))
 				var meta: Dictionary = _catalog.get_item_meta(eid)
 				var dname: String = str(meta.get("name", eid))
 				inv_lines.append("  • %s [%s] x%d" % [dname, eid, int(entry.get("qty", 0))])
-		items_lbl.text = "\n".join(inv_lines)
+	if not owned_furn.is_empty():
+		inv_lines.append("Nội thất Văn phòng chờ đặt (Bấm [B] ở tầng 2):")
+		for raw_fid in owned_furn:
+			var fq: int = int(owned_furn[raw_fid])
+			if fq > 0:
+				inv_lines.append("  • %s x%d" % [str(raw_fid), fq])
+	items_lbl.text = "\n".join(inv_lines)
+
+	var actions_box := find_child("InventoryActionsBox", true, false) as VBoxContainer
+	if actions_box != null:
+		_clear_box(actions_box)
+		var drink_qty: int = int(save_mgr.call(&"get_inventory_item_qty", "ap_drink")) if save_mgr.has_method(&"get_inventory_item_qty") else 0
+		if drink_qty > 0:
+			var drink_btn := ItemRowPrefab.instantiate() as Button
+			if drink_btn == null:
+				drink_btn = Button.new()
+			drink_btn.name = "UseAPDrinkBtn"
+			drink_btn.theme_type_variation = &"SchaleAccentButton"
+			drink_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			drink_btn.text = "⚡ Uống Nước Tăng Lực (+30 AP) — Còn x%d" % drink_qty
+			drink_btn.pressed.connect(func() -> void: _on_use_ap_drink_pressed(), CONNECT_DEFERRED)
+			actions_box.add_child(drink_btn)
+
 	_refresh_gift_crafting_box(save_mgr)
+
+func _on_use_ap_drink_pressed() -> void:
+	var save_mgr := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr == null or not save_mgr.has_method(&"use_ap_drink"):
+		return
+	var res_var: Variant = save_mgr.call(&"use_ap_drink")
+	var res: Dictionary = res_var if res_var is Dictionary else {}
+	var status_lbl := find_child("GiftCraftingStatusLabel", true, false) as Label
+	if bool(res.get("ok", false)):
+		var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+		if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
+			audio_mgr.call(&"play_sfx", "ap_drink")
+		if status_lbl != null:
+			status_lbl.text = "⚡ Đã uống Nước Tăng Lực (+%d AP -> %d AP)!" % [int(res.get("restored", 30)), int(res.get("current_ap", 100))]
+			status_lbl.modulate = Color(0.08, 0.55, 0.25)
+	elif status_lbl != null:
+		status_lbl.text = "AP hiện đã đầy hoặc không còn Nước Tăng Lực!"
+		status_lbl.modulate = Color(0.85, 0.22, 0.22)
+	refresh_live_panels()
 
 func _refresh_gift_crafting_box(save_mgr: Node) -> void:
 	var craft_box := find_child("GiftCraftingBox", true, false) as VBoxContainer
@@ -606,6 +660,11 @@ func _on_open_roster_pressed() -> void:
 		toggle()
 	student_info_requested.emit("")
 
+func _on_open_shittim_pressed() -> void:
+	if is_open:
+		toggle()
+	shittim_chest_requested.emit()
+
 func _on_view_profile_pressed() -> void:
 	var target_sid: String = _selected_chat_student_id
 	if is_open:
@@ -627,10 +686,69 @@ func open_contacts_for_student(student_id: String, save_mgr_override: Node = nul
 
 func select_bgm_track(track_id: String) -> void:
 	current_bgm_track = track_id
+	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	var display_name: String = track_id
+	if audio_mgr != null:
+		if audio_mgr.has_method(&"play_bgm"):
+			audio_mgr.call(&"play_bgm", track_id)
+		if audio_mgr.has_method(&"get_track_display_title"):
+			display_name = str(audio_mgr.call(&"get_track_display_title", track_id))
 	var cur_lbl := find_child("CurrentTrackLabel", true, false) as Label
 	if cur_lbl != null:
-		cur_lbl.text = "Đang phát: %s" % track_id
+		cur_lbl.text = "Đang phát: %s" % display_name
 	bgm_track_selected.emit(track_id)
+
+func stop_bgm() -> void:
+	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if audio_mgr != null and audio_mgr.has_method(&"stop_bgm"):
+		audio_mgr.call(&"stop_bgm")
+	var cur_lbl := find_child("CurrentTrackLabel", true, false) as Label
+	if cur_lbl != null:
+		cur_lbl.text = "Đang tạm dừng (%s)" % current_bgm_track
+
+func _on_rescan_bgm_pressed() -> void:
+	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if audio_mgr != null and audio_mgr.has_method(&"scan_mod_bgm_tracks"):
+		audio_mgr.call(&"scan_mod_bgm_tracks")
+	refresh_bgm_panel(audio_mgr)
+
+func refresh_bgm_panel(audio_override: Node = null) -> void:
+	var audio_mgr: Node = audio_override if audio_override != null else (get_node_or_null("/root/AudioManager") if is_inside_tree() else null)
+	var mod_box := find_child("ModBGMBox", true, false) as VBoxContainer
+	if mod_box == null:
+		return
+	_clear_box(mod_box)
+	var mod_tracks: Array = []
+	if audio_mgr != null and &"discovered_mod_tracks" in audio_mgr:
+		var raw_t: Variant = audio_mgr.get(&"discovered_mod_tracks")
+		if raw_t is Array:
+			mod_tracks = raw_t as Array
+	if mod_tracks.is_empty():
+		var hint := Label.new()
+		hint.text = "(Chưa có file nhạc trong mods/audio/bgm/ — Hãy chép .ogg / .mp3 / .wav vào đó rồi bấm Quét!)"
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.modulate = Color(0.32, 0.42, 0.55)
+		mod_box.add_child(hint)
+		return
+	for raw_entry in mod_tracks:
+		if not (raw_entry is Dictionary):
+			continue
+		var entry := raw_entry as Dictionary
+		var tid: String = str(entry.get("id", ""))
+		var title: String = str(entry.get("title", tid))
+		var btn := ItemRowPrefab.instantiate() as Button
+		if btn == null:
+			btn = Button.new()
+		btn.name = "ModBGMBtn_%s" % title
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.text = "♪ [Mod] %s" % title
+		if tid == current_bgm_track:
+			btn.theme_type_variation = &"SchaleAccentButton"
+		var cap_tid: String = tid
+		btn.pressed.connect(func() -> void: select_bgm_track(cap_tid), CONNECT_DEFERRED)
+		mod_box.add_child(btn)
 
 func request_fast_travel(zone_id: String) -> void:
 	fast_travel_requested.emit(zone_id)

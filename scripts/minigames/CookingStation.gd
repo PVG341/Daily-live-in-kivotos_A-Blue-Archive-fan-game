@@ -78,6 +78,11 @@ func cook_selected_recipe(timing_override: float = -1.0, save_mgr_override: Node
 	if save_mgr != null and save_mgr.has_method(&"add_inventory_item"):
 		save_mgr.call(&"add_inventory_item", dish.id, 1)
 
+	if is_inside_tree():
+		var dcm := get_node_or_null("/root/DayCycleManager")
+		if dcm != null and dcm.has_method(&"advance_time"):
+			dcm.call(&"advance_time", 0.5)
+
 	var status_lbl := find_child("CookStatusLabel", true, false) as Label
 	if status_lbl != null:
 		status_lbl.text = "✓ Đã nấu xong: %s [%s] (+1 vào Kho đồ!)" % [dish.name, dish.quality]

@@ -59,6 +59,7 @@ var _farewell_timer: float = 0.0
 var _bond_drawer_open: bool = false
 var _gift_drawer_open: bool = false
 var _food_drawer_open: bool = false
+var _had_closeup_interaction: bool = false
 
 # UI nodes (bound from .tscn or fallback)
 var _gesture_pad: Control = null
@@ -198,6 +199,7 @@ func close_overlay() -> void:
 		return
 	var closed_id: String = current_student_id
 	var was_closeup: bool = is_closeup_active
+	_consume_closeup_time_if_needed()
 	_free_intimacy_instance()
 	if current_npc != null and is_instance_valid(current_npc) and current_npc.has_method(&"set_interaction_head_tilt"):
 		current_npc.call(&"set_interaction_head_tilt", 0.0, 0.0)
@@ -239,6 +241,7 @@ func return_to_root_menu() -> void:
 func request_leave_with_farewell() -> void:
 	if not is_open or current_student_id.is_empty():
 		return
+	_consume_closeup_time_if_needed()
 	if is_closeup_active:
 		_free_intimacy_instance()
 		is_closeup_active = false
@@ -299,6 +302,8 @@ func give_gift(item_id: String) -> Dictionary:
 		return {"success": false, "reason": "INSUFFICIENT_ITEM"}
 
 	var ml: Node = _get_mod_loader()
+	if is_closeup_active:
+		_had_closeup_interaction = true
 	var prof: Dictionary = _catalog.get_student_profile(current_student_id, ml)
 	var meta: Dictionary = _catalog.get_item_meta(item_id)
 	var base_bonus: int = maxi(10, int(meta.get("bond_bonus", 20)))
@@ -340,6 +345,8 @@ func feed_student_quick(item_id: String) -> Dictionary:
 		return {"success": false, "reason": "INSUFFICIENT_FOOD"}
 
 	var ml: Node = _get_mod_loader()
+	if is_closeup_active:
+		_had_closeup_interaction = true
 	var prof: Dictionary = _catalog.get_student_profile(current_student_id, ml)
 	var is_fav: bool = (item_id == str(prof.get("favorite_food", "")))
 	var exp_gain: int = int(round(float(item_data.bond_bonus) * (1.5 if is_fav else 1.0)))
@@ -431,6 +438,7 @@ func enter_intimacy_closeup() -> bool:
 	add_child(_intimacy_instance)
 
 	is_closeup_active = true
+	_had_closeup_interaction = false
 	_gesture_dragging = false
 	_gift_drawer_open = false
 	_food_drawer_open = false
@@ -467,6 +475,7 @@ func enter_intimacy_closeup() -> bool:
 
 func exit_intimacy_closeup() -> void:
 	var was_active: bool = is_closeup_active
+	_consume_closeup_time_if_needed()
 	_sync_from_intimacy_tracker()
 	_free_intimacy_instance()
 	is_closeup_active = false
@@ -498,6 +507,8 @@ func perform_closeup_headpat_stroke(delta: Vector2) -> Dictionary:
 
 	if _headpat_completed_flag:
 		_headpat_completed_flag = false
+		_had_closeup_interaction = true
+		_play_sfx("headpat")
 		_sync_from_intimacy_tracker()
 		var new_lvl: int = _bond_tracker.get_bond_level(current_student_id)
 		var new_exp: int = _bond_tracker.get_bond_exp(current_student_id)
@@ -541,6 +552,8 @@ func perform_closeup_cheek_pinch(delta: Vector2) -> Dictionary:
 	var prof: Dictionary = _catalog.get_student_profile(current_student_id, _get_mod_loader())
 	var lines: Variant = prof.get("cheek_pinch_reactions", [])
 	if offset >= 0.35:
+		_had_closeup_interaction = true
+		_play_sfx("cheek_pinch")
 		_show_reaction_bubble(">< Ái chà!")
 		if current_npc != null and is_instance_valid(current_npc) and current_npc.has_method(&"play_pinch_reaction"):
 			current_npc.call(&"play_pinch_reaction")
@@ -569,9 +582,13 @@ func perform_closeup_feed(item_id: String) -> Dictionary:
 
 	var feed_res_var: Variant = _intimacy_instance.call("feed_student", item_data)
 	var feed_res: Dictionary = feed_res_var if feed_res_var is Dictionary else {}
+	_had_closeup_interaction = true
+	_play_sfx("buy")
 	_sync_from_intimacy_tracker()
 
 	var ml: Node = _get_mod_loader()
+	if is_closeup_active:
+		_had_closeup_interaction = true
 	var prof: Dictionary = _catalog.get_student_profile(current_student_id, ml)
 	var is_fav: bool = (item_id == str(prof.get("favorite_food", "")))
 	var buff: Dictionary = _build_dining_buff_payload(item_id, prof, is_fav)
@@ -598,6 +615,21 @@ func perform_closeup_feed(item_id: String) -> Dictionary:
 
 func get_intimacy_instance() -> Node:
 	return _intimacy_instance
+
+func _consume_closeup_time_if_needed() -> void:
+	if not _had_closeup_interaction:
+		return
+	_had_closeup_interaction = false
+	var dcm: Node = _get_day_cycle()
+	if dcm != null and dcm.has_method(&"advance_time"):
+		dcm.call(&"advance_time", 0.5)
+
+func _play_sfx(sfx_id: String) -> void:
+	if not is_inside_tree():
+		return
+	var audio_mgr := get_node_or_null("/root/AudioManager")
+	if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
+		audio_mgr.call(&"play_sfx", sfx_id)
 
 func _build_dining_buff_payload(item_id: String, prof: Dictionary, is_fav: bool) -> Dictionary:
 	var buff: Dictionary = _catalog.get_food_combat_buff(item_id)
