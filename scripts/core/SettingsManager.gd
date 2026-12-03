@@ -21,6 +21,10 @@ var reduce_flashing: bool = false
 var master_volume: float = 0.85
 var bgm_volume: float = 0.70
 var sfx_volume: float = 0.85
+var cel_shading_enabled: bool = true
+var outline_enabled: bool = true
+var show_fps_counter: bool = false
+var active_preset: String = "MEDIUM"
 
 var _fallback_warned: bool = false
 
@@ -130,6 +134,48 @@ func reset_to_defaults() -> void:
 	apply_screen_shake_strength(1.0)
 	apply_reduce_flashing(false)
 	apply_audio_volumes(0.85, 0.70, 0.85)
+	cel_shading_enabled = true
+	outline_enabled = true
+	show_fps_counter = false
+	active_preset = "MEDIUM"
+	settings_changed.emit()
+
+func apply_cel_shading(p_cel: bool, p_outline: bool) -> void:
+	cel_shading_enabled = p_cel
+	outline_enabled = p_outline
+	settings_changed.emit()
+
+func apply_show_fps_counter(enabled: bool) -> void:
+	show_fps_counter = enabled
+	settings_changed.emit()
+
+func apply_graphics_preset(preset_name: String) -> void:
+	var key: String = preset_name.strip_edges().to_upper()
+	match key:
+		"LOW":
+			active_preset = "LOW"
+			apply_render_scale(0.65)
+			apply_draw_distance(70.0)
+			apply_shadow_tier(0)
+			apply_max_active_students(3)
+			apply_post_processing(false, false, false)
+			apply_cel_shading(true, false)
+		"HIGH":
+			active_preset = "HIGH"
+			apply_render_scale(1.0)
+			apply_draw_distance(180.0)
+			apply_shadow_tier(3)
+			apply_max_active_students(8)
+			apply_post_processing(true, true, true)
+			apply_cel_shading(true, true)
+		_:
+			active_preset = "MEDIUM"
+			apply_render_scale(0.85)
+			apply_draw_distance(120.0)
+			apply_shadow_tier(2)
+			apply_max_active_students(5)
+			apply_post_processing(true, false, true)
+			apply_cel_shading(true, true)
 
 func to_dict() -> Dictionary:
 	return {
@@ -146,6 +192,10 @@ func to_dict() -> Dictionary:
 		"master_volume": master_volume,
 		"bgm_volume": bgm_volume,
 		"sfx_volume": sfx_volume,
+		"cel_shading_enabled": cel_shading_enabled,
+		"outline_enabled": outline_enabled,
+		"show_fps_counter": show_fps_counter,
+		"active_preset": active_preset,
 	}
 
 func from_dict(data: Dictionary) -> void:
@@ -169,6 +219,14 @@ func from_dict(data: Dictionary) -> void:
 		apply_screen_shake_strength(float(data["screen_shake_strength"]))
 	if data.has("reduce_flashing"):
 		reduce_flashing = bool(data["reduce_flashing"])
+	if data.has("cel_shading_enabled"):
+		cel_shading_enabled = bool(data["cel_shading_enabled"])
+	if data.has("outline_enabled"):
+		outline_enabled = bool(data["outline_enabled"])
+	if data.has("show_fps_counter"):
+		show_fps_counter = bool(data["show_fps_counter"])
+	if data.has("active_preset"):
+		active_preset = str(data["active_preset"]).strip_edges().to_upper()
 	if data.has("master_volume") or data.has("bgm_volume") or data.has("sfx_volume"):
 		apply_audio_volumes(
 			float(data.get("master_volume", master_volume)),

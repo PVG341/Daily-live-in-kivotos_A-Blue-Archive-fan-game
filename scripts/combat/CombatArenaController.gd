@@ -28,6 +28,7 @@ const SelectionBoxOverlayScript := preload("res://scripts/combat/SelectionBoxOve
 const CombatRoomDataScript := preload("res://scripts/combat/CombatRoomData.gd")
 const CombatHealthBarOverlayScript := preload("res://scripts/combat/CombatHealthBarOverlay.gd")
 const CommanderDirectiveSystemScript := preload("res://scripts/combat/CommanderDirectiveSystem.gd")
+const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.gd")
 const UtilityAIManagerScript := preload("res://scripts/combat/ai/UtilityAIManager.gd")
 const EncounterZoneManagerScript := preload("res://scripts/combat/EncounterZoneManager.gd")
 const CombatFeelManagerScript := preload("res://scripts/combat/CombatFeelManager.gd")
@@ -159,6 +160,7 @@ func _ready() -> void:
 		order_beacon = proxy_factory.create_order_beacon()
 		effects_container.add_child(order_beacon)
 	_connect_signals()
+	_apply_arena_graphics_settings()
 	_ensure_combat_input_bindings()
 	_setup_default_quests()
 	var ztm := get_node_or_null("/root/ZoneTransitionManager")
@@ -1523,9 +1525,12 @@ func _finish_run(victory: bool) -> void:
 			"bond_awards": run_bond_awards.duplicate(true),
 		}
 		save_mgr.set(&"last_combat_summary", summary)
-		if DisplayServer.get_name() != "headless" and save_mgr.has_method(&"save_game"):
-			var slot: int = int(save_mgr.get(&"current_slot")) if &"current_slot" in save_mgr else 1
-			save_mgr.call(&"save_game", slot)
+		if DisplayServer.get_name() != "headless":
+			if save_mgr.has_method(&"autosave"):
+				save_mgr.call(&"autosave")
+			elif save_mgr.has_method(&"save_game"):
+				var slot: int = int(save_mgr.get(&"current_slot")) if &"current_slot" in save_mgr else 1
+				save_mgr.call(&"save_game", slot)
 
 	if bool(active_run_config.get("launched_from_hub", false)):
 		var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
@@ -3590,6 +3595,33 @@ func _connect_signals() -> void:
 		if hub_btn != null and not hub_btn.pressed.is_connected(_on_return_hub_pressed):
 			hub_btn.pressed.connect(_on_return_hub_pressed)
 
+	var settings_mgr := get_node_or_null("/root/SettingsManager") if is_inside_tree() else null
+	if settings_mgr != null and settings_mgr.has_signal(&"settings_changed") and not settings_mgr.is_connected(&"settings_changed", _on_arena_settings_changed):
+		settings_mgr.connect(&"settings_changed", _on_arena_settings_changed)
+
+func _on_arena_settings_changed() -> void:
+	_apply_arena_graphics_settings()
+
+func _apply_arena_graphics_settings(settings_override: Node = null) -> void:
+	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env == null:
+		world_env = find_child("WorldEnvironment", true, false) as WorldEnvironment
+	var dir_light := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if dir_light == null:
+		dir_light = find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+	CelShadingApplierScript.apply_environment_settings(world_env, dir_light, sm)
+	if proxy_factory != null:
+		for u in squad_units:
+			if u != null and is_instance_valid(u):
+				proxy_factory.apply_cel_to_visual_root(u.get_node_or_null("VisualRoot"), sm)
+		for e in enemy_units:
+			if e != null and is_instance_valid(e):
+				proxy_factory.apply_cel_to_visual_root(e.get_node_or_null("VisualRoot"), sm)
+		for tp in _third_party_units:
+			if tp != null and is_instance_valid(tp):
+				proxy_factory.apply_cel_to_visual_root(tp.get_node_or_null("VisualRoot"), sm)
+
 func _disconnect_signals() -> void:
 	if room_manager != null and is_instance_valid(room_manager):
 		if room_manager.room_loaded.is_connected(_on_room_loaded):
@@ -3645,6 +3677,11 @@ func _disconnect_signals() -> void:
 		var hub_btn := result_panel.find_child("ReturnHubButton", true, false) as Button
 		if hub_btn != null and hub_btn.pressed.is_connected(_on_return_hub_pressed):
 			hub_btn.pressed.disconnect(_on_return_hub_pressed)
+
+	var settings_mgr := get_node_or_null("/root/SettingsManager") if is_inside_tree() else null
+	if settings_mgr != null and is_instance_valid(settings_mgr) and settings_mgr.has_signal(&"settings_changed"):
+		if settings_mgr.is_connected(&"settings_changed", _on_arena_settings_changed):
+			settings_mgr.disconnect(&"settings_changed", _on_arena_settings_changed)
 
 func _on_projectile_impact(impact_pos: Vector3, target_unit: Variant, damage: int, shielded: bool, _source: Variant) -> void:
 	if feel_manager != null and typeof(target_unit) == TYPE_OBJECT and is_instance_valid(target_unit) and target_unit is Node3D:

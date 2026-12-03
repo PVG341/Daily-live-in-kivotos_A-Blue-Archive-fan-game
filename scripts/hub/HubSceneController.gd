@@ -22,6 +22,9 @@ const OfficeBuildScene := preload("res://scenes/ui/office_build_overlay.tscn")
 const RestSofaScene := preload("res://scenes/ui/rest_sofa_overlay.tscn")
 const Angel24ClerkNPCScript := preload("res://scripts/hub/Angel24ClerkNPC.gd")
 const ClerkInteractionOverlayScene := preload("res://scenes/ui/clerk_interaction_overlay.tscn")
+const SaveLoadOverlayScene := preload("res://scenes/ui/save_load_overlay.tscn")
+const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.gd")
+const TITLE_SCREEN_SCENE: String = "res://scenes/ui/main_menu.tscn"
 
 @export var hud_path: NodePath
 @export var sensei_path: NodePath
@@ -47,6 +50,7 @@ var furniture_crafting_overlay: Control = null
 var office_build_overlay: Control = null
 var rest_sofa_overlay: Control = null
 var clerk_interaction_overlay: Control = null
+var save_load_overlay: Control = null
 var cooking_station: Node = null
 var lighting_controller: HubLightingControllerScript = null
 var decoration_controller: OfficeDecorationControllerScript = null
@@ -68,6 +72,7 @@ var _crafting_layer: CanvasLayer = null
 var _build_layer: CanvasLayer = null
 var _rest_layer: CanvasLayer = null
 var _clerk_layer: CanvasLayer = null
+var _save_load_layer: CanvasLayer = null
 var _saved_hub_pos: Vector3 = Vector3.ZERO
 var _saved_hub_rot_y: float = 0.0
 var _has_saved_hub_transform: bool = false
@@ -98,14 +103,18 @@ func _ready() -> void:
 	_ensure_student_roster()
 	_ensure_phase3c_overlays()
 	_ensure_disclaimer_overlay()
+	_ensure_save_load_overlay()
+	var save_mgr_node: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr_node != null and &"track_playtime" in save_mgr_node:
+		save_mgr_node.set(&"track_playtime", true)
 	if DisplayServer.get_name() != "headless":
-		var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
-		if save_mgr != null and save_mgr.has_method(&"grant_starter_pack_if_needed"):
-			save_mgr.call(&"grant_starter_pack_if_needed")
+		if save_mgr_node != null and save_mgr_node.has_method(&"grant_starter_pack_if_needed"):
+			save_mgr_node.call(&"grant_starter_pack_if_needed")
 	if decoration_controller != null:
 		decoration_controller.rebuild_from_save()
 	refresh_office_visitors()
 	_sync_lighting_and_clock(true)
+	_apply_graphics_settings_to_hub()
 	_connect_signals()
 	if settings_menu != null:
 		settings_menu.visible = false
@@ -153,6 +162,9 @@ func _process(delta: float) -> void:
 				_interaction_cam.fov = lerpf(_interaction_cam.fov, blend_target_fov, weight)
 
 func _exit_tree() -> void:
+	var save_mgr_node: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr_node != null and &"track_playtime" in save_mgr_node:
+		save_mgr_node.set(&"track_playtime", false)
 	_restore_hub_environment()
 	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
 		decoration_controller.exit_build_mode(sensei)
@@ -182,9 +194,11 @@ func _handle_escape() -> void:
 	if settings_menu != null and settings_menu.visible:
 		_close_settings_menu()
 		return
+	if save_load_overlay != null and is_instance_valid(save_load_overlay) and bool(save_load_overlay.get(&"is_open")):
+		save_load_overlay.call(&"close_overlay")
+		return
 	if mod_manager != null and mod_manager.visible:
-		mod_manager.visible = false
-		_sync_mouse_mode()
+		_close_mod_manager()
 		return
 	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
 		_exit_build_mode_and_ui()
@@ -240,6 +254,8 @@ func _is_blocking_modal_open() -> bool:
 	if pause_menu != null and pause_menu.is_paused:
 		return true
 	if settings_menu != null and settings_menu.visible:
+		return true
+	if save_load_overlay != null and is_instance_valid(save_load_overlay) and bool(save_load_overlay.get(&"is_open")):
 		return true
 	if mod_manager != null and mod_manager.visible:
 		return true
@@ -396,6 +412,91 @@ func _close_settings_menu() -> void:
 		pause_menu.visible = true
 	_sync_mouse_mode()
 
+func _open_save_load_overlay(mode: String) -> void:
+	_ensure_save_load_overlay()
+	if save_load_overlay != null and is_instance_valid(save_load_overlay):
+		if save_load_overlay.has_method(&"open_overlay"):
+			save_load_overlay.call(&"open_overlay", mode)
+	if pause_menu != null:
+		pause_menu.visible = false
+	_sync_mouse_mode()
+
+func _on_save_menu_requested() -> void:
+	_open_save_load_overlay("SAVE")
+
+func _on_load_menu_requested() -> void:
+	_open_save_load_overlay("LOAD")
+
+func _close_save_load_overlay() -> void:
+	if save_load_overlay != null and is_instance_valid(save_load_overlay):
+		if bool(save_load_overlay.get(&"is_open")) and save_load_overlay.has_method(&"close_overlay"):
+			save_load_overlay.set(&"is_open", false)
+		save_load_overlay.visible = false
+	if pause_menu != null and pause_menu.is_paused:
+		pause_menu.visible = true
+	_sync_mouse_mode()
+
+func _on_hub_save_slot_loaded(_slot: int) -> void:
+	if save_load_overlay != null and is_instance_valid(save_load_overlay):
+		save_load_overlay.set(&"is_open", false)
+		save_load_overlay.visible = false
+	if pause_menu != null and pause_menu.is_paused:
+		pause_menu.toggle_pause()
+	if is_inside_tree():
+		get_tree().paused = false
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.rebuild_from_save()
+	_sync_lighting_and_clock(true)
+	refresh_office_visitors()
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+	if hud != null and is_instance_valid(hud):
+		if hud.has_method(&"_sync_initial_state"):
+			hud.call(&"_sync_initial_state")
+		if hud.has_method(&"_refresh_labels"):
+			hud.call(&"_refresh_labels")
+	_sync_mouse_mode()
+
+func _on_mods_requested() -> void:
+	if mod_manager != null and is_instance_valid(mod_manager):
+		mod_manager.refresh_mod_list()
+		mod_manager.visible = true
+	if pause_menu != null:
+		pause_menu.visible = false
+	_sync_mouse_mode()
+
+func _close_mod_manager() -> void:
+	if mod_manager != null and is_instance_valid(mod_manager):
+		mod_manager.visible = false
+	if pause_menu != null and pause_menu.is_paused:
+		pause_menu.visible = true
+	_sync_mouse_mode()
+
+func _on_mods_reloaded() -> void:
+	refresh_office_visitors()
+	if decoration_controller != null and is_instance_valid(decoration_controller):
+		decoration_controller.rebuild_from_save()
+		if office_build_overlay != null and is_instance_valid(office_build_overlay) and bool(office_build_overlay.get(&"is_open")):
+			office_build_overlay.call(&"refresh_palette", decoration_controller.selected_furniture_id, decoration_controller.get_office_comfort_score())
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+
+func _on_title_screen_requested() -> void:
+	var save_mgr_node: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr_node != null and &"track_playtime" in save_mgr_node:
+		save_mgr_node.set(&"track_playtime", false)
+	if pause_menu != null and pause_menu.is_paused:
+		pause_menu.toggle_pause()
+	if is_inside_tree():
+		get_tree().paused = false
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var ztm := get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+	if ztm != null and ztm.has_method(&"transition_to"):
+		ztm.call(&"transition_to", TITLE_SCREEN_SCENE, "default")
+	elif is_inside_tree() and ResourceLoader.exists(TITLE_SCREEN_SCENE):
+		get_tree().change_scene_to_file(TITLE_SCREEN_SCENE)
+
 func _should_hide_hud_prompt() -> bool:
 	if _is_blocking_modal_open():
 		return true
@@ -442,6 +543,7 @@ func _sync_mouse_mode() -> void:
 		or (phone_os != null and phone_os.is_open)
 		or roster_open
 		or (settings_menu != null and settings_menu.visible)
+		or (save_load_overlay != null and is_instance_valid(save_load_overlay) and bool(save_load_overlay.get(&"is_open")))
 		or (mod_manager != null and mod_manager.visible)
 		or shittim_locked
 		or (supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")))
@@ -598,6 +700,26 @@ func _ensure_disclaimer_overlay() -> void:
 				disclaimer_overlay = inst
 	if disclaimer_overlay != null and is_instance_valid(disclaimer_overlay) and disclaimer_overlay.has_method(&"show_overlay"):
 		disclaimer_overlay.call(&"show_overlay", false)
+
+func _ensure_save_load_overlay() -> void:
+	if save_load_overlay != null and is_instance_valid(save_load_overlay):
+		return
+	var existing := find_child("SaveLoadOverlay", true, false) as Control
+	if existing != null:
+		save_load_overlay = existing
+		return
+	if SaveLoadOverlayScene == null:
+		return
+	var inst := SaveLoadOverlayScene.instantiate() as Control
+	if inst == null:
+		return
+	if _save_load_layer == null or not is_instance_valid(_save_load_layer):
+		_save_load_layer = CanvasLayer.new()
+		_save_load_layer.name = "SaveLoadLayer"
+		_save_load_layer.layer = 40
+		add_child(_save_load_layer)
+	_save_load_layer.add_child(inst)
+	save_load_overlay = inst
 
 func _ensure_student_roster() -> void:
 	if student_roster != null and is_instance_valid(student_roster):
@@ -1515,6 +1637,24 @@ func _on_decoration_status_message(text: String, is_error: bool) -> void:
 
 func _on_settings_changed() -> void:
 	refresh_office_visitors()
+	_apply_graphics_settings_to_hub()
+
+func _apply_graphics_settings_to_hub(settings_override: Node = null) -> void:
+	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
+	var world_env := find_child("WorldEnvironment", true, false) as WorldEnvironment
+	var dir_light := find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+	CelShadingApplierScript.apply_environment_settings(world_env, dir_light, sm)
+	for npc in _spawned_visitors:
+		if npc != null and is_instance_valid(npc) and npc.has_method(&"refresh_visual_settings"):
+			npc.call(&"refresh_visual_settings", sm)
+	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_method(&"refresh_visual_settings"):
+		angel24_clerk.call(&"refresh_visual_settings", sm)
+	if shittim_chest != null and is_instance_valid(shittim_chest):
+		for actor_key in [&"arona_npc", &"plana_npc"]:
+			if actor_key in shittim_chest:
+				var actor: Variant = shittim_chest.get(actor_key)
+				if actor != null and is_instance_valid(actor) and (actor as Object).has_method(&"refresh_visual_settings"):
+					(actor as Object).call(&"refresh_visual_settings", sm)
 
 func _on_day_advanced(_new_day: int, fatigue_penalty: bool) -> void:
 	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
@@ -1547,6 +1687,24 @@ func _connect_signals() -> void:
 			pause_menu.settings_requested.connect(_on_settings_requested)
 		if not pause_menu.pause_toggled.is_connected(_on_pause_toggled):
 			pause_menu.pause_toggled.connect(_on_pause_toggled)
+		if pause_menu.has_signal(&"save_menu_requested") and not pause_menu.is_connected(&"save_menu_requested", _on_save_menu_requested):
+			pause_menu.connect(&"save_menu_requested", _on_save_menu_requested)
+		if pause_menu.has_signal(&"load_menu_requested") and not pause_menu.is_connected(&"load_menu_requested", _on_load_menu_requested):
+			pause_menu.connect(&"load_menu_requested", _on_load_menu_requested)
+		if pause_menu.has_signal(&"mods_requested") and not pause_menu.is_connected(&"mods_requested", _on_mods_requested):
+			pause_menu.connect(&"mods_requested", _on_mods_requested)
+		if pause_menu.has_signal(&"title_screen_requested") and not pause_menu.is_connected(&"title_screen_requested", _on_title_screen_requested):
+			pause_menu.connect(&"title_screen_requested", _on_title_screen_requested)
+	if save_load_overlay != null and is_instance_valid(save_load_overlay):
+		if save_load_overlay.has_signal(&"closed") and not save_load_overlay.is_connected(&"closed", _close_save_load_overlay):
+			save_load_overlay.connect(&"closed", _close_save_load_overlay)
+		if save_load_overlay.has_signal(&"slot_loaded") and not save_load_overlay.is_connected(&"slot_loaded", _on_hub_save_slot_loaded):
+			save_load_overlay.connect(&"slot_loaded", _on_hub_save_slot_loaded)
+	if mod_manager != null and is_instance_valid(mod_manager):
+		if mod_manager.has_signal(&"back_requested") and not mod_manager.is_connected(&"back_requested", _close_mod_manager):
+			mod_manager.connect(&"back_requested", _close_mod_manager)
+		if mod_manager.has_signal(&"mods_reloaded") and not mod_manager.is_connected(&"mods_reloaded", _on_mods_reloaded):
+			mod_manager.connect(&"mods_reloaded", _on_mods_reloaded)
 	if phone_os != null:
 		if not phone_os.phone_toggled.is_connected(_on_phone_toggled):
 			phone_os.phone_toggled.connect(_on_phone_toggled)
@@ -1689,6 +1847,24 @@ func _disconnect_signals() -> void:
 			pause_menu.settings_requested.disconnect(_on_settings_requested)
 		if pause_menu.pause_toggled.is_connected(_on_pause_toggled):
 			pause_menu.pause_toggled.disconnect(_on_pause_toggled)
+		if pause_menu.has_signal(&"save_menu_requested") and pause_menu.is_connected(&"save_menu_requested", _on_save_menu_requested):
+			pause_menu.disconnect(&"save_menu_requested", _on_save_menu_requested)
+		if pause_menu.has_signal(&"load_menu_requested") and pause_menu.is_connected(&"load_menu_requested", _on_load_menu_requested):
+			pause_menu.disconnect(&"load_menu_requested", _on_load_menu_requested)
+		if pause_menu.has_signal(&"mods_requested") and pause_menu.is_connected(&"mods_requested", _on_mods_requested):
+			pause_menu.disconnect(&"mods_requested", _on_mods_requested)
+		if pause_menu.has_signal(&"title_screen_requested") and pause_menu.is_connected(&"title_screen_requested", _on_title_screen_requested):
+			pause_menu.disconnect(&"title_screen_requested", _on_title_screen_requested)
+	if save_load_overlay != null and is_instance_valid(save_load_overlay):
+		if save_load_overlay.has_signal(&"closed") and save_load_overlay.is_connected(&"closed", _close_save_load_overlay):
+			save_load_overlay.disconnect(&"closed", _close_save_load_overlay)
+		if save_load_overlay.has_signal(&"slot_loaded") and save_load_overlay.is_connected(&"slot_loaded", _on_hub_save_slot_loaded):
+			save_load_overlay.disconnect(&"slot_loaded", _on_hub_save_slot_loaded)
+	if mod_manager != null and is_instance_valid(mod_manager):
+		if mod_manager.has_signal(&"back_requested") and mod_manager.is_connected(&"back_requested", _close_mod_manager):
+			mod_manager.disconnect(&"back_requested", _close_mod_manager)
+		if mod_manager.has_signal(&"mods_reloaded") and mod_manager.is_connected(&"mods_reloaded", _on_mods_reloaded):
+			mod_manager.disconnect(&"mods_reloaded", _on_mods_reloaded)
 	if phone_os != null and is_instance_valid(phone_os):
 		if phone_os.phone_toggled.is_connected(_on_phone_toggled):
 			phone_os.phone_toggled.disconnect(_on_phone_toggled)

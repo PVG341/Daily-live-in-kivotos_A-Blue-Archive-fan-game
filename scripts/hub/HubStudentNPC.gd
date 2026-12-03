@@ -8,6 +8,7 @@ const PLACEHOLDER_NORMAL_MODEL: String = "res://assets/placeholders/placeholder_
 const StudentCatalogServiceScript := preload("res://scripts/hub/StudentCatalogService.gd")
 const ModelAssetLoaderScript := preload("res://scripts/core/ModelAssetLoader.gd")
 const ChibiAnimScript := preload("res://scripts/combat/ChibiAnimationController.gd")
+const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.gd")
 
 var student_id: String = ""
 var display_name: String = "Học sinh"
@@ -113,6 +114,21 @@ func apply_skin(skin_id: String, mod_loader: Node = null) -> void:
 
 	_try_load_custom_model()
 	_refresh_visual_appearance()
+	refresh_visual_settings()
+
+func refresh_visual_settings(settings_override: Node = null) -> void:
+	var sm: Node = settings_override
+	if sm == null and is_inside_tree():
+		sm = get_node_or_null("/root/SettingsManager")
+	var cel_on: bool = true
+	var outline_on: bool = true
+	if sm != null and is_instance_valid(sm):
+		if &"cel_shading_enabled" in sm:
+			cel_on = bool(sm.get(&"cel_shading_enabled"))
+		if &"outline_enabled" in sm:
+			outline_on = bool(sm.get(&"outline_enabled"))
+	if _visual_root != null and is_instance_valid(_visual_root):
+		CelShadingApplierScript.apply_to_subtree(_visual_root, cel_on, outline_on)
 
 func refresh_bond_display(bond_level: int) -> void:
 	current_bond_level = maxi(1, bond_level)

@@ -108,6 +108,15 @@ func scan_mod_bgm_tracks(custom_dir: String = "") -> Array[Dictionary]:
 		scan_dirs.append(get_default_mod_bgm_dir())
 		if OS.has_feature("editor"):
 			scan_dirs.append("res://mods/ba_chibi_pack/audio/bgm")
+		if is_inside_tree():
+			var mod_loader := get_node_or_null("/root/ModLoader")
+			if mod_loader != null and mod_loader.has_method(&"get_mod_bgm_dirs"):
+				var mod_dirs: Variant = mod_loader.call(&"get_mod_bgm_dirs")
+				if mod_dirs is Array:
+					for md in mod_dirs:
+						var s: String = str(md)
+						if not s.is_empty() and not scan_dirs.has(s):
+							scan_dirs.append(s)
 
 	var seen_paths: Dictionary = {}
 	for raw_dir in scan_dirs:
@@ -139,6 +148,9 @@ func scan_mod_bgm_tracks(custom_dir: String = "") -> Array[Dictionary]:
 	)
 	mod_tracks_rescanned.emit(discovered_mod_tracks.duplicate(true))
 	return discovered_mod_tracks.duplicate(true)
+
+func refresh_bgm_tracks() -> Array[Dictionary]:
+	return scan_mod_bgm_tracks()
 
 func get_all_bgm_tracks() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

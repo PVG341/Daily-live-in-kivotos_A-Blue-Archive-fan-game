@@ -1,6 +1,8 @@
 # scripts/core/ModLoader.gd
 extends Node
 
+signal mods_scanned(mod_count: int, conflict_count: int)
+
 const PLACEHOLDER_NORMAL_MODEL: String = "res://assets/placeholders/placeholder_normal.glb"
 const PLACEHOLDER_CHIBI_MODEL: String = "res://assets/placeholders/placeholder_chibi.glb"
 const DEFAULT_MOD_SETTINGS_PATH: String = "user://mod_settings.json"
@@ -20,6 +22,7 @@ const SLOT_MAP: Dictionary = {
 const RESERVED_ROOT_SUBDIRS: Array[String] = [
 	"students",
 	"packages",
+	"furniture",
 	"models",
 	"skins",
 	"audio",
@@ -31,12 +34,23 @@ var event_bus: Node = null
 
 var loaded_mods: Array[Dictionary] = []
 var loaded_students: Dictionary = {}
+var loaded_furniture: Dictionary = {}
+var loaded_student_extras: Dictionary = {}
+var mod_conflicts: Array[Dictionary] = []
+var mod_errors: Array[Dictionary] = []
 var _mod_enabled_states: Dictionary = {}
 var _mounted_pcks: Dictionary = {}
+var _student_owners: Dictionary = {}
+var _furniture_owners: Dictionary = {}
+var _seen_mod_ids: Dictionary = {}
 
 func _init() -> void:
 	mod_root_dir = get_mod_root_dir()
 	_load_mod_settings()
+
+func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		scan_and_load_mods()
 
 func get_mod_root_dir() -> String:
 	if OS.has_feature("editor"):
@@ -46,15 +60,24 @@ func get_mod_root_dir() -> String:
 func scan_and_load_mods() -> Array[Dictionary]:
 	loaded_mods.clear()
 	loaded_students.clear()
+	loaded_furniture.clear()
+	loaded_student_extras.clear()
+	mod_conflicts.clear()
+	mod_errors.clear()
+	_student_owners.clear()
+	_furniture_owners.clear()
+	_seen_mod_ids.clear()
 
 	if mod_root_dir.is_empty():
 		mod_root_dir = get_mod_root_dir()
 
 	if not DirAccess.dir_exists_absolute(mod_root_dir):
+		mods_scanned.emit(0, 0)
 		return get_loaded_mods()
 
 	var dir := DirAccess.open(mod_root_dir)
 	if dir == null:
+		mods_scanned.emit(0, 0)
 		return get_loaded_mods()
 
 	# Support flat layout if mod_root_dir directly contains mod_info.json / students / packages
@@ -106,6 +129,7 @@ func scan_and_load_mods() -> Array[Dictionary]:
 				loaded_mods.append(pck_meta)
 				_emit_mod_loaded(pck_mod_id)
 
+	mods_scanned.emit(loaded_mods.size(), mod_conflicts.size())
 	return get_loaded_mods()
 
 func parse_student_json(json_string: String) -> StudentData:
@@ -199,13 +223,74 @@ func set_mod_enabled(mod_id: String, enabled: bool) -> void:
 func is_mod_enabled(mod_id: String) -> bool:
 	return bool(_mod_enabled_states.get(mod_id, true))
 
+func get_mod_conflicts() -> Array[Dictionary]:
+	return mod_conflicts.duplicate(true)
+
+func get_mod_errors() -> Array[Dictionary]:
+	return mod_errors.duplicate(true)
+
+func get_loaded_furniture() -> Dictionary:
+	return loaded_furniture.duplicate(true)
+
+func get_student_extra(student_id: String) -> Dictionary:
+	var val: Variant = loaded_student_extras.get(student_id, {})
+	return (val as Dictionary).duplicate(true) if val is Dictionary else {}
+
+func get_mod_bgm_dirs() -> Array[String]:
+	var dirs: Array[String] = []
+	for mod_meta in loaded_mods:
+		if not bool(mod_meta.get("enabled", true)):
+			continue
+		var bgm_list: Variant = mod_meta.get("bgm_dirs", [])
+		if bgm_list is Array:
+			for raw_dir in bgm_list:
+				var d: String = str(raw_dir)
+				if not d.is_empty() and not dirs.has(d):
+					dirs.append(d)
+	return dirs
+
+func reload_mods() -> Array[Dictionary]:
+	var result: Array[Dictionary] = scan_and_load_mods()
+	if is_inside_tree():
+		var audio_mgr := get_node_or_null("/root/AudioManager")
+		if audio_mgr != null:
+			if audio_mgr.has_method(&"refresh_bgm_tracks"):
+				audio_mgr.call(&"refresh_bgm_tracks")
+			elif audio_mgr.has_method(&"scan_mod_bgm_tracks"):
+				audio_mgr.call(&"scan_mod_bgm_tracks")
+	return result
+
+func open_mods_folder_in_os() -> bool:
+	if mod_root_dir.is_empty():
+		mod_root_dir = get_mod_root_dir()
+	if not DirAccess.dir_exists_absolute(mod_root_dir):
+		var err: Error = DirAccess.make_dir_recursive_absolute(mod_root_dir)
+		if err != OK:
+			return false
+	if DisplayServer.get_name() == "headless":
+		return DirAccess.dir_exists_absolute(mod_root_dir)
+	var abs_path: String = ProjectSettings.globalize_path(mod_root_dir)
+	OS.shell_open(abs_path)
+	return true
+
 func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 	var info: Dictionary = {}
+	var mod_local_errors: Array[Dictionary] = []
+	var mod_local_conflicts: Array[Dictionary] = []
 	var info_path: String = mod_dir.path_join("mod_info.json")
 	if FileAccess.file_exists(info_path):
-		var parsed_info = _parse_json_dict(_read_text_file(info_path))
+		var raw_info := _read_text_file(info_path)
+		var parsed_info = _parse_json_dict(raw_info)
 		if parsed_info is Dictionary:
 			info = parsed_info
+		else:
+			var info_err := {
+				"mod_id": fallback_id,
+				"file": "mod_info.json",
+				"reason": "mod_info.json không đúng định dạng JSON Object",
+			}
+			mod_errors.append(info_err)
+			mod_local_errors.append(info_err)
 
 	var mod_id: String = str(info.get("id", fallback_id)).strip_edges()
 	if mod_id.is_empty():
@@ -221,12 +306,28 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 		"path": mod_dir,
 		"enabled": enabled,
 		"students": [],
+		"furniture": [],
 		"packages": [],
+		"bgm_dirs": [],
+		"errors": mod_local_errors,
+		"conflicts": mod_local_conflicts,
 	}
 
 	if not enabled:
 		loaded_mods.append(mod_meta)
 		return mod_meta
+
+	if _seen_mod_ids.has(mod_id):
+		var dup_conf := {
+			"type": "DUPLICATE_MOD_ID",
+			"id": mod_id,
+			"existing_path": str(_seen_mod_ids[mod_id]),
+			"path": mod_dir,
+		}
+		mod_conflicts.append(dup_conf)
+		mod_local_conflicts.append(dup_conf)
+	else:
+		_seen_mod_ids[mod_id] = mod_dir
 
 	var loaded_packages: Array[String] = []
 	var packages_dir: String = mod_dir.path_join("packages")
@@ -243,16 +344,163 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 			student_files.sort()
 			for file_name in student_files:
 				if file_name.to_lower().ends_with(".json"):
-					var student := load_student_from_json(students_dir.path_join(file_name))
+					var raw_student_json: String = _read_text_file(students_dir.path_join(file_name))
+					var parsed_sd: Variant = _parse_json_dict(raw_student_json)
+					if not (parsed_sd is Dictionary) or str((parsed_sd as Dictionary).get("id", "")).strip_edges().is_empty():
+						var s_err := {
+							"mod_id": mod_id,
+							"file": "students/%s" % file_name,
+							"reason": "JSON học sinh không hợp lệ hoặc thiếu trường 'id'",
+						}
+						mod_errors.append(s_err)
+						mod_local_errors.append(s_err)
+						continue
+					var student := parse_student_json(raw_student_json)
 					if student != null and not student.id.is_empty():
+						if student.normal_model_path.is_relative_path() and student.normal_model_path != PLACEHOLDER_NORMAL_MODEL:
+							var local_norm: String = mod_dir.path_join(student.normal_model_path)
+							if FileAccess.file_exists(local_norm):
+								student.normal_model_path = local_norm
+						if student.chibi_model_path.is_relative_path() and student.chibi_model_path != PLACEHOLDER_CHIBI_MODEL:
+							var local_chibi: String = mod_dir.path_join(student.chibi_model_path)
+							if FileAccess.file_exists(local_chibi):
+								student.chibi_model_path = local_chibi
+						if _student_owners.has(student.id):
+							var s_conf := {
+								"type": "STUDENT_ID_OVERRIDE",
+								"id": student.id,
+								"existing_mod": str(_student_owners[student.id]),
+								"overriding_mod": mod_id,
+							}
+							mod_conflicts.append(s_conf)
+							mod_local_conflicts.append(s_conf)
+						_student_owners[student.id] = mod_id
 						loaded_students[student.id] = student
 						loaded_student_ids.append(student.id)
+						loaded_student_extras[student.id] = _extract_student_extras(parsed_sd as Dictionary, mod_dir)
+
+	var loaded_furniture_ids: Array[String] = []
+	var furniture_dir: String = mod_dir.path_join("furniture")
+	if DirAccess.dir_exists_absolute(furniture_dir):
+		var fdir := DirAccess.open(furniture_dir)
+		if fdir != null:
+			var f_files: PackedStringArray = fdir.get_files()
+			f_files.sort()
+			for f_name in f_files:
+				if f_name.to_lower().ends_with(".json"):
+					var raw_f_json: String = _read_text_file(furniture_dir.path_join(f_name))
+					var parsed_f: Variant = _parse_json_dict(raw_f_json)
+					if not (parsed_f is Dictionary) or str((parsed_f as Dictionary).get("id", "")).strip_edges().is_empty():
+						var f_err := {
+							"mod_id": mod_id,
+							"file": "furniture/%s" % f_name,
+							"reason": "JSON nội thất không hợp lệ hoặc thiếu trường 'id'",
+						}
+						mod_errors.append(f_err)
+						mod_local_errors.append(f_err)
+						continue
+					var f_entry: Dictionary = _normalize_furniture_dict(parsed_f as Dictionary, mod_id, mod_dir)
+					var fid: String = str(f_entry.get("id", ""))
+					if _furniture_owners.has(fid):
+						var f_conf := {
+							"type": "FURNITURE_ID_OVERRIDE",
+							"id": fid,
+							"existing_mod": str(_furniture_owners[fid]),
+							"overriding_mod": mod_id,
+						}
+						mod_conflicts.append(f_conf)
+						mod_local_conflicts.append(f_conf)
+					_furniture_owners[fid] = mod_id
+					loaded_furniture[fid] = f_entry
+					loaded_furniture_ids.append(fid)
+
+	var bgm_dirs: Array[String] = []
+	var mod_bgm_dir: String = mod_dir.path_join("audio/bgm")
+	if DirAccess.dir_exists_absolute(mod_bgm_dir):
+		bgm_dirs.append(mod_bgm_dir)
 
 	mod_meta["students"] = loaded_student_ids
+	mod_meta["furniture"] = loaded_furniture_ids
 	mod_meta["packages"] = loaded_packages
+	mod_meta["bgm_dirs"] = bgm_dirs
+	mod_meta["errors"] = mod_local_errors
+	mod_meta["conflicts"] = mod_local_conflicts
 	loaded_mods.append(mod_meta)
 	_emit_mod_loaded(mod_id)
 	return mod_meta
+
+func _extract_student_extras(data: Dictionary, mod_dir: String) -> Dictionary:
+	var extras: Dictionary = {}
+	var copy_keys: Array[String] = [
+		"club",
+		"school",
+		"weapon_class",
+		"greetings",
+		"talk_lines",
+		"headpat_reactions",
+		"cheek_pinch_reactions",
+		"gift_reactions",
+		"feed_reactions",
+		"farewell_line",
+		"momotalk_threads",
+		"bond_quests",
+		"body_color",
+		"accent_color",
+		"halo_color",
+	]
+	for k in copy_keys:
+		if data.has(k):
+			var v: Variant = data[k]
+			extras[k] = v.duplicate(true) if (v is Dictionary or v is Array) else v
+	if data.has("skins") and data["skins"] is Array:
+		var resolved_skins: Array = []
+		for raw_skin in (data["skins"] as Array):
+			if raw_skin is Dictionary:
+				var skin_copy: Dictionary = (raw_skin as Dictionary).duplicate(true)
+				var glb_rel: String = str(skin_copy.get("glb_file", "")).strip_edges()
+				if not glb_rel.is_empty() and glb_rel.is_relative_path():
+					skin_copy["glb_file"] = mod_dir.path_join(glb_rel)
+				resolved_skins.append(skin_copy)
+		extras["skins"] = resolved_skins
+	return extras
+
+func _normalize_furniture_dict(raw: Dictionary, mod_id: String, mod_dir: String) -> Dictionary:
+	var fid: String = str(raw.get("id", "")).strip_edges()
+	var gsize: Vector2i = Vector2i(1, 1)
+	var raw_gs: Variant = raw.get("grid_size", [1, 1])
+	if raw_gs is Array and (raw_gs as Array).size() >= 2:
+		gsize = Vector2i(maxi(1, int((raw_gs as Array)[0])), maxi(1, int((raw_gs as Array)[1])))
+	elif raw_gs is Dictionary:
+		var gdict := raw_gs as Dictionary
+		gsize = Vector2i(maxi(1, int(gdict.get("x", 1))), maxi(1, int(gdict.get("y", 1))))
+	elif raw_gs is Vector2i:
+		gsize = Vector2i(maxi(1, (raw_gs as Vector2i).x), maxi(1, (raw_gs as Vector2i).y))
+
+	var mats_clean: Dictionary = {}
+	var raw_mats: Variant = raw.get("craft_materials", {})
+	if raw_mats is Dictionary:
+		for mk in (raw_mats as Dictionary):
+			var mq: int = maxi(0, int((raw_mats as Dictionary)[mk]))
+			if mq > 0 and not str(mk).is_empty():
+				mats_clean[str(mk)] = mq
+
+	var raw_model: String = str(raw.get("model_path", "")).strip_edges()
+	var resolved_model: String = "mods/furniture/%s.glb" % fid
+	if not raw_model.is_empty():
+		resolved_model = mod_dir.path_join(raw_model) if raw_model.is_relative_path() else raw_model
+
+	return {
+		"id": fid,
+		"name": str(raw.get("name", fid.capitalize())),
+		"grid_size": gsize,
+		"comfort_points": maxi(0, int(raw.get("comfort_points", 80))),
+		"craft_materials": mats_clean,
+		"price": maxi(0, int(raw.get("price", 400))),
+		"description": str(raw.get("description", "Nội thất tùy chỉnh từ Mod (%s)." % mod_id)),
+		"model_path": resolved_model,
+		"mod_id": mod_id,
+		"is_mod": true,
+	}
 
 func _load_pcks_in_dir(dir_path: String) -> Array[String]:
 	var loaded: Array[String] = []
@@ -272,6 +520,8 @@ func _has_mod_contents(dir_path: String) -> bool:
 	return (
 		FileAccess.file_exists(dir_path.path_join("mod_info.json"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("students"))
+		or DirAccess.dir_exists_absolute(dir_path.path_join("furniture"))
+		or DirAccess.dir_exists_absolute(dir_path.path_join("audio/bgm"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("packages"))
 	)
 

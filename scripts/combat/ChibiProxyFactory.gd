@@ -3,6 +3,7 @@ class_name ChibiProxyFactory
 extends RefCounted
 
 const ChibiAnimScript := preload("res://scripts/combat/ChibiAnimationController.gd")
+const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.gd")
 
 ## Builds lightweight Chibi-proportioned 3D proxy visuals, Halo, SelectionRing, AttackRangeRing, TargetReticle, OrderStatusPillar, and 3D HP label on unit.
 func attach_unit_visuals(
@@ -213,6 +214,24 @@ func attach_unit_visuals(
 	hp_label.modulate = Color.WHITE
 	hp_label.text = display_name
 	vis_root.add_child(hp_label)
+	apply_cel_to_visual_root(vis_root)
+
+func apply_cel_to_visual_root(vis_root: Node, settings_override: Node = null) -> void:
+	if vis_root == null or not is_instance_valid(vis_root):
+		return
+	var sm: Node = settings_override
+	if sm == null:
+		var ml := Engine.get_main_loop() as SceneTree
+		if ml != null and ml.root != null:
+			sm = ml.root.get_node_or_null("SettingsManager")
+	var cel_on: bool = true
+	var outline_on: bool = true
+	if sm != null and is_instance_valid(sm):
+		if &"cel_shading_enabled" in sm:
+			cel_on = bool(sm.get(&"cel_shading_enabled"))
+		if &"outline_enabled" in sm:
+			outline_on = bool(sm.get(&"outline_enabled"))
+	CelShadingApplierScript.apply_to_subtree(vis_root, cel_on, outline_on)
 
 ## Attaches a metallic frontal ballistic riot-shield mesh inside VisualRoot/FacingPivot.
 func attach_front_shield_visual(unit: Node3D, scale_factor: float = 1.0, facing: Vector3 = Vector3(0.0, 0.0, -1.0)) -> void:
@@ -317,6 +336,7 @@ func attach_chibi_glb_visual(
 		ring_inst.position = Vector3(0.0, 0.025, 0.0)
 		vis_root.add_child(ring_inst)
 
+	apply_cel_to_visual_root(vis_root)
 	return ctrl
 
 ## Toggles the ground RTS selection ring and attack range ring visibility on a unit.

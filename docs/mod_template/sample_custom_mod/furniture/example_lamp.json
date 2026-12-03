@@ -1,0 +1,13 @@
+{
+	"id": "example_desk_lamp",
+	"name": "Đèn Bàn Học Thuật Schale (Mẫu)",
+	"grid_size": [1, 1],
+	"comfort_points": 95,
+	"price": 380,
+	"craft_materials": {
+		"steel": 1,
+		"crafting_material": 2
+	},
+	"model_path": "models/example_lamp.glb",
+	"description": "Nội thất mẫu sạch bản quyền minh họa cách thêm đồ trang trí văn phòng qua Mod JSON."
+}

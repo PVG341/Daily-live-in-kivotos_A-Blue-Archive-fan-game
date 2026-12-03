@@ -12,13 +12,18 @@ var displayed_interaction_prompt: String = ""
 
 var event_bus: Node = null
 var _notify_timer: float = 0.0
+var _fps_refresh_timer: float = 0.0
+var _fps_label: Label = null
 
 func _ready() -> void:
+	_fps_label = find_child("FPSLabel", true, false) as Label
 	var n_panel := find_child("NotificationPanel", true, false) as Control
 	if n_panel != null:
 		n_panel.visible = false
 	_connect_event_bus()
 	_connect_save_manager()
+	_connect_settings_manager()
+	sync_fps_setting()
 	_sync_initial_state()
 	_refresh_labels()
 
@@ -29,6 +34,11 @@ func _process(delta: float) -> void:
 			var n_panel := find_child("NotificationPanel", true, false) as Control
 			if n_panel != null:
 				n_panel.visible = false
+	if _fps_label != null and is_instance_valid(_fps_label) and _fps_label.visible:
+		_fps_refresh_timer += delta
+		if _fps_refresh_timer >= 0.25:
+			_fps_refresh_timer = 0.0
+			_fps_label.text = "FPS: %d" % int(round(Engine.get_frames_per_second()))
 
 func update_ap(current: int, max_ap: int) -> void:
 	displayed_ap = current
@@ -145,6 +155,29 @@ func _on_game_loaded(_slot: int) -> void:
 	_sync_initial_state()
 	_refresh_labels()
 
+func _connect_settings_manager() -> void:
+	if not is_inside_tree():
+		return
+	var sm := get_node_or_null("/root/SettingsManager")
+	if sm != null and sm.has_signal(&"settings_changed") and not sm.is_connected(&"settings_changed", _on_settings_changed):
+		sm.connect(&"settings_changed", _on_settings_changed)
+
+func _on_settings_changed() -> void:
+	sync_fps_setting()
+
+func sync_fps_setting(settings_override: Node = null) -> void:
+	if _fps_label == null or not is_instance_valid(_fps_label):
+		_fps_label = find_child("FPSLabel", true, false) as Label
+	if _fps_label == null:
+		return
+	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
+	var show_fps: bool = false
+	if sm != null and is_instance_valid(sm) and &"show_fps_counter" in sm:
+		show_fps = bool(sm.get(&"show_fps_counter"))
+	_fps_label.visible = show_fps
+	if show_fps:
+		_fps_label.text = "FPS: %d" % int(round(Engine.get_frames_per_second()))
+
 func _get_event_bus() -> Node:
 	if event_bus != null:
 		return event_bus
@@ -169,3 +202,6 @@ func _disconnect_signals() -> void:
 	var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 	if sm != null and sm.has_signal("game_loaded") and sm.game_loaded.is_connected(_on_game_loaded):
 		sm.game_loaded.disconnect(_on_game_loaded)
+	var set_mgr := get_node_or_null("/root/SettingsManager") if is_inside_tree() else null
+	if set_mgr != null and is_instance_valid(set_mgr) and set_mgr.has_signal(&"settings_changed") and set_mgr.is_connected(&"settings_changed", _on_settings_changed):
+		set_mgr.disconnect(&"settings_changed", _on_settings_changed)

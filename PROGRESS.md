@@ -372,6 +372,27 @@ Trước khi chuyển sang Phase 5, toàn bộ 60 scripts GDScript và 22 bộ t
   * Bổ sung hồ sơ `"arona"` / `"plana"` (`_MASCOT_PROFILES` & `STUDENT_SKIN_GLB_MAP`), spawn `AronaNPC` & `PlanaNPC` (tương thích đầy đủ `StudentInteractionOverlay`: Trò chuyện, Tương tác cận cảnh Xoa đầu/Véo má/Tặng quà/Mời ăn, Mở thông tin) kèm 2 trạm **`DailyCheckinStation`** (`+600 Credits` 1 lần/ngày) và **`ShittimExitStation`**; giữ nguyên khả năng tương thích ngược của `tests/test_shittim_chest_space.gd`.
 * **Kiểm thử Xác minh Sau Đánh bóng:** Mở rộng `tests/test_phase3c_hub_lifestyle.gd` kiểm chứng `clerk_interaction_overlay.tscn`, phòng Angel 24 + Sora, lưới Build Mode `12×10` (`SELECT_MOVE`, `store_carried_to_inventory`, `remove_all_placed`), và Shittim Chest đi lại tự do (`AronaNPC` closeup, `DailyCheckinStation`, `ShittimExitStation`, `OBJECT_ORPHAN_NODE_COUNT == 0`); chạy lại **29/29 bộ test headless pass** và smoke-test `--quit-after 60` trên cả 3 scene chính đạt `EXIT=0` (`0` `SCRIPT ERROR`, `0` `Object is locked`).
 
+---
+
+## 20. Giai đoạn 4 — Khung Game Hoàn chỉnh (Title Screen 2D, Save/Load 3 Slot + Auto-Save, Mod Engine Nâng cao, Cel-Shading/Presets & Export Portable)
+
+* **Hệ thống Lưu / Tải Đa Slot & Auto-Save (`SaveManager.gd`, `DayCycleManager.gd`, `CombatArenaController.gd`, `SaveLoadOverlay.gd`, `scenes/ui/save_load_overlay.tscn`):**
+  * Mở rộng `SaveManager` với **Auto-Save (`Slot 0`, `autosave()`)** tự lưu khi qua ngày (`day_advanced`, trừ lúc tải/reset) hoặc kết thúc phó bản trong `CombatArenaController._finish_run()`, kèm **3 Manual Slots (`Slot 1–3`)**, metadata phong phú (`day`, `hour`, `credits`, `comfort`, `zone`, `playtime`, `is_autosave`), `get_latest_save_slot()`, `get_slot_summary()`, `track_playtime`, và `reset_to_new_game()` / `DayCycleManager.reset_cycle()`.
+  * Tạo `SaveLoadOverlay` dùng chung cho cả Title Screen và Pause Menu: hiển thị 4 thẻ slot (`Slot 0` chỉ đọc ở chế độ Lưu), xác nhận 2 bước khi ghi đè hoặc xóa, kết nối toàn bộ nút động qua `CONNECT_DEFERRED` chống `Object is locked`.
+* **Màn hình Chính 2D Thuần & Nâng cấp Pause Menu (`scenes/ui/main_menu.tscn`, `MainMenuController.gd`, `project.godot`, `PauseMenuManager.gd`, `scenes/ui/pause_menu.tscn`, `HubSceneController.gd`):**
+  * Chuyển `run/main_scene` sang `res://scenes/ui/main_menu.tscn` — giao diện 2D thuần (0 node `Node3D`, nền gradient bầu trời Kivotos + shader `ui_halftone_tech.gdshader`) kèm `DisclaimerOverlay` hiện 1 lần đầu phiên, nút `Tiếp tục` (tải bản lưu mới nhất), `Trò chơi Mới`, `Tải Trò chơi (3 Slot)`, `Cài đặt`, `Quản lý Mod`, và `Thoát Game`.
+  * Nâng cấp `PauseMenu` thêm `ModsButton` (`mods_requested`) và `TitleScreenButton` (`title_screen_requested`), giữ nguyên tương thích ngược `request_save()`/`request_load()`, và nối trọn vẹn với `HubSceneController` (`SaveLoadLayer`, mở/nạp lại Mod, quay về Màn hình Chính).
+* **Mod Engine Nâng cao, Phát hiện Xung đột & Tài liệu Modding (`ModLoader.gd`, `ModManagerUI.gd`, `mod_manager_menu.tscn`, `StudentCatalogService.gd`, `HubCatalogService.gd`, `FurnitureMeshFactory.gd`, `AudioManager.gd`, `docs/MODDING_GUIDE.md`):**
+  * `ModLoader` tự động quét ngoài chế độ headless, hỗ trợ schema `students/*.json` mở rộng (CLB, màu sắc, skin/GLB, lời chào theo buổi, thoại, phản ứng Xoa đầu/Véo má/Quà/Đồ ăn, MomoTalk 2 chiều, Bond Quest mốc 5–20), schema `furniture/*.json` nối thẳng vào chế tạo & Build Mode 12×10, `audio/bgm/` nối vào `AudioManager`, phát hiện xung đột (`DUPLICATE_MOD_ID`, `STUDENT_ID_OVERRIDE`, `FURNITURE_ID_OVERRIDE`) và lỗi cú pháp JSON (`mod_errors`), kèm `reload_mods()` và `open_mods_folder_in_os()`.
+  * Nâng cấp `ModManagerUI` (`process_mode = 3`) với bảng tóm tắt trạng thái, `ConflictBanner`, thẻ mod, nút `Mở thư mục mods/`, `Quét lại Mod`, `Quay lại`; bổ sung hướng dẫn [`docs/MODDING_GUIDE.md`](docs/MODDING_GUIDE.md) và gói mẫu sạch bản quyền tại `docs/mod_template/sample_custom_mod/`.
+* **Cel-Shading + Outline, Preset Đồ họa, Post-Processing Thật & FPS Counter (`cel_toon_shader.gdshader`, `CelShadingApplier.gd`, `SettingsManager.gd`, `settings_menu.tscn`, `HubStudentNPC.gd`, `Angel24ClerkNPC.gd`, `ChibiProxyFactory.gd`, `HubSceneController.gd`, `CombatArenaController.gd`, `HUDManager.gd`, `hud.tscn`, `CombatHUD.gd`, `combat_hud.tscn`):**
+  * Nâng cấp `cel_toon_shader.gdshader` thêm `alpha_scissor_threshold` (giữ nguyên 5 uniform cũ) và tạo `CelShadingApplier` tự động phủ Cel-Shading + Outline (`next_pass`) lên mesh đặc mà bỏ qua vật liệu `UNSHADED` / `TRANSPARENCY_ALPHA` / vòng định vị (`HaloMesh`, `HPBar3D`...), tự khôi phục sạch vật liệu gốc khi tắt hoặc thoát cây cảnh headless (`tree_exiting`).
+  * Bổ sung 3 preset đồ họa (`LOW`, `MEDIUM`, `HIGH`), nút chuyển Cel-Shading / Viền Outline / Bộ đếm FPS (`FPSLabel` trên `HUD` & `CombatHUD`), và nối `WorldEnvironment.glow_enabled` (Bloom), `CameraAttributesPractical` (DOF), và `DirectionalLight3D.shadow_enabled` cho cả Hub lẫn Combat.
+* **Cấu hình Export Windows Portable (`export_presets.cfg`, `.gitignore`):**
+  * Tạo preset `Windows Desktop` (`x86_64`, `binary_format/embed_pck=false`, loại trừ `mods/*`, `saves/*`, `tests/*`, `docs/*`, `graphify-out/*`, `.test_tmp/*`) và thêm `build/` vào `.gitignore`.
+* **Kiểm thử Xác minh Giai đoạn 4:** Tạo bộ kiểm thử end-to-end `tests/test_phase4_framework_modding.gd`; toàn bộ **30/30 bộ kiểm thử headless pass** (`FAILED=0`, `OBJECT_ORPHAN_NODE_COUNT == 0`), và 4 scene smoke-test (`main_menu.tscn`, `schale_building.tscn`, `schale_office.tscn`, `combat_arena.tscn`) thoát mã `0` (`HAS_ERR=False`).
+
+
 
 
 

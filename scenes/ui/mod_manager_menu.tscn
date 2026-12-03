@@ -3,7 +3,24 @@
 [ext_resource type="Script" path="res://scripts/ui/ModManagerUI.gd" id="1_mod_mgr"]
 [ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_conflict_banner"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(0.99, 0.92, 0.86, 1.0)
+border_width_left = 3
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.88, 0.38, 0.16, 1.0)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [node name="ModManagerMenu" type="Control"]
+process_mode = 3
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -20,7 +37,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.04, 0.08, 0.16, 0.62)
+color = Color(0.04, 0.08, 0.16, 0.68)
 
 [node name="PanelContainer" type="PanelContainer" parent="."]
 layout_mode = 1
@@ -29,29 +46,72 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -310.0
-offset_top = -240.0
-offset_right = 310.0
-offset_bottom = 240.0
+offset_left = -360.0
+offset_top = -270.0
+offset_right = 360.0
+offset_bottom = 270.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="PanelContainer"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="ModTitle" type="Label" parent="PanelContainer/VBoxContainer"]
 layout_mode = 2
 theme_type_variation = &"SchaleTitleLabel"
-text = "QUẢN LÝ GÓI MOD RỜI (MOD LOADER)"
+text = "QUẢN LÝ GÓI MOD RỜI (PORTABLE MOD LOADER)"
 
-[node name="ModListContainer" type="VBoxContainer" parent="PanelContainer/VBoxContainer"]
+[node name="StatusSummaryLabel" type="Label" parent="PanelContainer/VBoxContainer"]
+layout_mode = 2
+text = "Đã quét 0 mod (0 đang bật)"
+
+[node name="ConflictBanner" type="PanelContainer" parent="PanelContainer/VBoxContainer"]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_conflict_banner")
+
+[node name="ConflictLabel" type="Label" parent="PanelContainer/VBoxContainer/ConflictBanner"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.18, 0.08, 1.0)
+theme_override_font_sizes/font_size = 12
+text = ""
+autowrap_mode = 3
+
+[node name="EmptyModsLabel" type="Label" parent="PanelContainer/VBoxContainer"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.36, 0.46, 0.58, 1.0)
+text = "Chưa tìm thấy mod nào trong thư mục mods/. Hãy đặt các gói mod (JSON / .glb / .pck / BGM) vào thư mục mods/ cạnh file chạy rồi nhấn 'Quét lại Mod'."
+autowrap_mode = 3
+
+[node name="ScrollContainer" type="ScrollContainer" parent="PanelContainer/VBoxContainer"]
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ModListContainer" type="VBoxContainer" parent="PanelContainer/VBoxContainer/ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="RefreshButton" type="Button" parent="PanelContainer/VBoxContainer"]
-custom_minimum_size = Vector2(0, 42)
+[node name="FooterHBox" type="HBoxContainer" parent="PanelContainer/VBoxContainer"]
 layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="OpenFolderButton" type="Button" parent="PanelContainer/VBoxContainer/FooterHBox"]
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+text = "Mở thư mục mods/"
+
+[node name="RefreshButton" type="Button" parent="PanelContainer/VBoxContainer/FooterHBox"]
+custom_minimum_size = Vector2(160, 40)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"SchaleAccentButton"
-text = "Refresh Mods"
+text = "Quét lại Mod"
+
+[node name="BackButton" type="Button" parent="PanelContainer/VBoxContainer/FooterHBox"]
+custom_minimum_size = Vector2(120, 40)
+layout_mode = 2
+text = "Quay lại"

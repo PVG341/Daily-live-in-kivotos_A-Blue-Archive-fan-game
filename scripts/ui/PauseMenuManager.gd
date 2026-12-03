@@ -4,6 +4,10 @@ extends Control
 
 signal pause_toggled(is_paused: bool)
 signal settings_requested()
+signal save_menu_requested()
+signal load_menu_requested()
+signal mods_requested()
+signal title_screen_requested()
 
 var is_paused: bool = false
 var save_manager: Node = null
@@ -62,6 +66,14 @@ func _connect_buttons() -> void:
 	if settings_btn != null and not settings_btn.pressed.is_connected(_on_settings_pressed):
 		settings_btn.pressed.connect(_on_settings_pressed)
 
+	var mods_btn := find_child("ModsButton", true, false) as Button
+	if mods_btn != null and not mods_btn.pressed.is_connected(_on_mods_pressed):
+		mods_btn.pressed.connect(_on_mods_pressed)
+
+	var title_btn := find_child("TitleScreenButton", true, false) as Button
+	if title_btn != null and not title_btn.pressed.is_connected(_on_title_screen_pressed):
+		title_btn.pressed.connect(_on_title_screen_pressed)
+
 	var quit_btn := find_child("QuitButton", true, false) as Button
 	if quit_btn != null and not quit_btn.pressed.is_connected(_on_quit_pressed):
 		quit_btn.pressed.connect(_on_quit_pressed)
@@ -71,13 +83,25 @@ func _on_resume_pressed() -> void:
 		toggle_pause()
 
 func _on_save_pressed() -> void:
-	request_save(1)
+	if not save_menu_requested.get_connections().is_empty():
+		save_menu_requested.emit()
+	else:
+		request_save(1)
 
 func _on_load_pressed() -> void:
-	request_load(1)
+	if not load_menu_requested.get_connections().is_empty():
+		load_menu_requested.emit()
+	else:
+		request_load(1)
 
 func _on_settings_pressed() -> void:
 	settings_requested.emit()
+
+func _on_mods_pressed() -> void:
+	mods_requested.emit()
+
+func _on_title_screen_pressed() -> void:
+	title_screen_requested.emit()
 
 func _on_quit_pressed() -> void:
 	if is_inside_tree():

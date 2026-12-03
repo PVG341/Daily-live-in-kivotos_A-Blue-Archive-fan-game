@@ -6,10 +6,15 @@ signal game_loaded(slot: int)
 signal save_deleted(slot: int)
 
 const FALLBACK_SAVE_DIR: String = "user://saves"
+const AUTOSAVE_SLOT: int = 0
+const MANUAL_SLOT_IDS: Array[int] = [1, 2, 3]
 
 var save_dir: String = ""
 var current_slot: int = 1
+var autosave_enabled: bool = true
+var track_playtime: bool = false
 var _fallback_warned: bool = false
+var _suppress_autosave_signal: bool = false
 
 # Autoload / Dependency references (injected or resolved via tree)
 var day_cycle_manager: Node = null
@@ -51,6 +56,10 @@ func _init() -> void:
 
 func _ready() -> void:
 	_connect_event_bus()
+
+func _process(delta: float) -> void:
+	if track_playtime and DisplayServer.get_name() != "headless" and is_inside_tree() and not get_tree().paused:
+		playtime += delta
 
 func _exit_tree() -> void:
 	_disconnect_event_bus(_get_event_bus())
@@ -104,6 +113,8 @@ func _disconnect_event_bus(bus: Node = null) -> void:
 			target_bus.load_requested.disconnect(_on_load_requested)
 		if target_bus.has_signal("item_picked_up") and target_bus.item_picked_up.is_connected(_on_item_picked_up):
 			target_bus.item_picked_up.disconnect(_on_item_picked_up)
+		if target_bus.has_signal("day_advanced") and target_bus.day_advanced.is_connected(_on_day_advanced):
+			target_bus.day_advanced.disconnect(_on_day_advanced)
 
 func _connect_event_bus() -> void:
 	var bus = _get_event_bus()
@@ -114,6 +125,8 @@ func _connect_event_bus() -> void:
 			bus.load_requested.connect(_on_load_requested)
 		if bus.has_signal("item_picked_up") and not bus.item_picked_up.is_connected(_on_item_picked_up):
 			bus.item_picked_up.connect(_on_item_picked_up)
+		if bus.has_signal("day_advanced") and not bus.day_advanced.is_connected(_on_day_advanced):
+			bus.day_advanced.connect(_on_day_advanced)
 
 func _on_save_requested() -> void:
 	save_game(current_slot)
@@ -123,6 +136,12 @@ func _on_load_requested(slot: int) -> void:
 
 func _on_item_picked_up(item_id: String, quantity: int) -> void:
 	add_inventory_item(item_id, quantity)
+
+func _on_day_advanced(_day: int, _fatigue: bool) -> void:
+	if _suppress_autosave_signal:
+		return
+	if autosave_enabled and DisplayServer.get_name() != "headless":
+		autosave()
 
 func add_inventory_item(item_id: String, quantity: int) -> void:
 	if item_id.is_empty() or quantity <= 0:
@@ -678,7 +697,9 @@ func deserialize_game_state(data: Dictionary) -> bool:
 		if (dcm == null or dcm_bus != bus) and bus.has_signal("ap_changed"):
 			bus.ap_changed.emit(current_ap, max_ap)
 		if bus.has_signal("day_advanced"):
+			_suppress_autosave_signal = true
 			bus.day_advanced.emit(current_day, false)
+			_suppress_autosave_signal = false
 		if bus.has_signal("credits_changed"):
 			bus.credits_changed.emit(credits)
 		if bus.has_signal("time_changed"):
@@ -701,6 +722,11 @@ func save_game(slot: int) -> bool:
 		"metadata": {
 			"slot": slot,
 			"day": state.get("day", 1),
+			"hour": state.get("hour", 7.0),
+			"credits": state.get("credits", 0),
+			"comfort": state.get("office_comfort_score", 500),
+			"zone": state.get("current_zone", "schale_building"),
+			"is_autosave": slot == AUTOSAVE_SLOT,
 			"playtime": state.get("playtime", 0.0),
 			"timestamp": timestamp
 		},
@@ -717,9 +743,13 @@ func save_game(slot: int) -> bool:
 	file.store_string(json_str)
 	file.close()
 
-	current_slot = slot
+	if slot != AUTOSAVE_SLOT:
+		current_slot = slot
 	game_saved.emit(slot)
 	return true
+
+func autosave() -> bool:
+	return save_game(AUTOSAVE_SLOT)
 
 func load_game(slot: int) -> bool:
 	var file_path: String = _get_save_file_path(slot)
@@ -741,7 +771,8 @@ func load_game(slot: int) -> bool:
 
 	var success = deserialize_game_state(data)
 	if success:
-		current_slot = slot
+		if slot != AUTOSAVE_SLOT:
+			current_slot = slot
 		game_loaded.emit(slot)
 	return success
 
@@ -776,20 +807,95 @@ func get_save_slots() -> Array[Dictionary]:
 					var metadata: Dictionary = {}
 					if data.has("metadata") and data["metadata"] is Dictionary:
 						metadata = data["metadata"]
+					var state_dict: Dictionary = data["state"] if (data.has("state") and data["state"] is Dictionary) else {}
 
-					var day_val: int = int(metadata.get("day", data.get("day", 1)))
-					var playtime_val: float = float(metadata.get("playtime", data.get("playtime", 0.0)))
+					var day_val: int = int(metadata.get("day", state_dict.get("day", data.get("day", 1))))
+					var hour_val: float = float(metadata.get("hour", state_dict.get("hour", data.get("hour", 7.0))))
+					var credits_val: int = int(metadata.get("credits", state_dict.get("credits", data.get("credits", 0))))
+					var comfort_val: int = int(metadata.get("comfort", state_dict.get("office_comfort_score", 500)))
+					var zone_val: String = str(metadata.get("zone", state_dict.get("current_zone", data.get("current_zone", "schale_building"))))
+					var is_auto_val: bool = bool(metadata.get("is_autosave", slot_num == AUTOSAVE_SLOT))
+					var playtime_val: float = float(metadata.get("playtime", state_dict.get("playtime", data.get("playtime", 0.0))))
 					var timestamp_val: int = int(metadata.get("timestamp", data.get("timestamp", 0)))
 
 					result.append({
 						"slot": slot_num,
 						"day": day_val,
+						"hour": hour_val,
+						"credits": credits_val,
+						"comfort": comfort_val,
+						"zone": zone_val,
+						"is_autosave": is_auto_val,
 						"playtime": playtime_val,
 						"timestamp": timestamp_val
 					})
 
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["slot"] < b["slot"])
 	return result
+
+func get_slot_summary(slot: int) -> Dictionary:
+	for entry in get_save_slots():
+		if int(entry.get("slot", -1)) == slot:
+			return entry
+	return {}
+
+func get_latest_save_slot() -> int:
+	var slots: Array[Dictionary] = get_save_slots()
+	if slots.is_empty():
+		return -1
+	var best_slot: int = -1
+	var best_ts: int = -1
+	for entry in slots:
+		var s: int = int(entry.get("slot", -1))
+		var ts: int = int(entry.get("timestamp", 0))
+		if best_slot < 0 or ts > best_ts or (ts == best_ts and s > best_slot):
+			best_slot = s
+			best_ts = ts
+	return best_slot
+
+func reset_to_new_game() -> void:
+	current_day = 1
+	current_hour = 7.0
+	current_ap = 100
+	max_ap = 100
+	credits = 0
+	bonds.clear()
+	bonds_exp.clear()
+	inventory.clear()
+	unlocked_roguelike_cards.clear()
+	unlocked_skill_variants.clear()
+	completed_quests.clear()
+	quest_progress.clear()
+	last_combat_summary.clear()
+	current_zone = "schale_building"
+	playtime = 0.0
+	unlocked_bond_gates.clear()
+	student_skins.clear()
+	active_dining_buffs.clear()
+	office_comfort_score = 500
+	claimed_overflow_gift_day = 0
+	starter_pack_claimed = false
+	momotalk_history.clear()
+	invited_office_students.clear()
+	owned_furniture.clear()
+	placed_furniture.clear()
+	claimed_daily_checkin_day = 0
+	current_slot = 1
+
+	for student_id in students:
+		var student = students[student_id]
+		if student is StudentData:
+			student.bond_level = 1
+			student.bond_exp = 0
+
+	_suppress_autosave_signal = true
+	var dcm := _get_day_cycle_manager()
+	if dcm != null and dcm.has_method(&"reset_cycle"):
+		dcm.call(&"reset_cycle")
+	var bus := _get_event_bus()
+	if bus != null and bus.has_signal("credits_changed"):
+		bus.credits_changed.emit(0)
+	_suppress_autosave_signal = false
 
 func _get_save_file_path(slot: int) -> String:
 	return save_dir.path_join("slot_%d.json" % slot)

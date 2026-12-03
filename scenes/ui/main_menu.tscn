@@ -1,0 +1,240 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/MainMenuController.gd" id="1_main_menu"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+[ext_resource type="Shader" path="res://shaders/ui_halftone_tech.gdshader" id="3_halftone"]
+[ext_resource type="PackedScene" path="res://scenes/ui/save_load_overlay.tscn" id="4_save_load"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="5_settings"]
+[ext_resource type="PackedScene" path="res://scenes/ui/mod_manager_menu.tscn" id="6_mod_mgr"]
+[ext_resource type="PackedScene" path="res://scenes/ui/disclaimer_overlay.tscn" id="7_disclaimer"]
+
+[sub_resource type="Gradient" id="Gradient_sky"]
+colors = PackedColorArray(0.75, 0.90, 1.0, 1.0, 0.96, 0.98, 1.0, 1.0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_sky"]
+gradient = SubResource("Gradient_sky")
+fill_to = Vector2(0, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_halftone"]
+shader = ExtResource("3_halftone")
+shader_parameter/base_color = Color(0.94, 0.975, 1.0, 0.0)
+shader_parameter/dot_color = Color(0.094, 0.596, 0.961, 0.22)
+shader_parameter/stripe_color = Color(0.094, 0.596, 0.961, 0.14)
+shader_parameter/dot_spacing = 20.0
+shader_parameter/dot_radius = 2.6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_card"]
+content_margin_left = 26.0
+content_margin_top = 24.0
+content_margin_right = 26.0
+content_margin_bottom = 24.0
+bg_color = Color(0.96, 0.985, 1.0, 0.94)
+border_width_left = 4
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.08, 0.62, 0.96, 1.0)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_color = Color(0.05, 0.18, 0.35, 0.18)
+shadow_size = 12
+shadow_offset = Vector2(0, 6)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_crest_card"]
+content_margin_left = 22.0
+content_margin_top = 20.0
+content_margin_right = 22.0
+content_margin_bottom = 20.0
+bg_color = Color(0.09, 0.21, 0.36, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.28, 0.78, 1.0, 0.9)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="MainMenu" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_main_menu")
+
+[node name="SkyGradientBg" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_sky")
+expand_mode = 1
+
+[node name="HalftoneOverlay" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_halftone")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.95, 0.98, 1.0, 0.55)
+
+[node name="AccentTopBar" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 6.0
+grow_horizontal = 2
+mouse_filter = 2
+color = Color(0.08, 0.62, 0.96, 1.0)
+
+[node name="ContentMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 56
+theme_override_constants/margin_top = 44
+theme_override_constants/margin_right = 56
+theme_override_constants/margin_bottom = 40
+
+[node name="MainVBox" type="VBoxContainer" parent="ContentMargin"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="HeaderBox" type="VBoxContainer" parent="ContentMargin/MainVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BadgeLabel" type="Label" parent="ContentMargin/MainVBox/HeaderBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.08, 0.45, 0.78, 1.0)
+text = "SCHALE CLEAN-TECH OS  //  NON-COMMERCIAL FAN PROJECT"
+
+[node name="TitleLabel" type="Label" parent="ContentMargin/MainVBox/HeaderBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 38
+theme_override_colors/font_color = Color(0.07, 0.16, 0.29, 1.0)
+text = "DAILY LIFE IN KIVOTOS"
+
+[node name="SubtitleLabel" type="Label" parent="ContentMargin/MainVBox/HeaderBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.20, 0.34, 0.50, 1.0)
+text = "A Blue Archive Fan-Game • Hub Lifestyle & Tactical Chibi Roguelike"
+
+[node name="CenterRow" type="HBoxContainer" parent="ContentMargin/MainVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 28
+
+[node name="MenuCard" type="PanelContainer" parent="ContentMargin/MainVBox/CenterRow"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_menu_card")
+
+[node name="ButtonsVBox" type="VBoxContainer" parent="ContentMargin/MainVBox/CenterRow/MenuCard"]
+layout_mode = 2
+theme_override_constants/separation = 11
+
+[node name="ContinueButton" type="Button" parent="ContentMargin/MainVBox/CenterRow/MenuCard/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "Tiếp tục"
+
+[node name="NewGameButton" type="Button" parent="ContentMargin/MainVBox/CenterRow/MenuCard/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Trò chơi Mới"
+
+[node name="LoadGameButton" type="Button" parent="ContentMargin/MainVBox/CenterRow/MenuCard/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Tải Trò chơi (3 Slot)"
+
+[node name="SettingsButton" type="Button" parent="ContentMargin/MainVBox/CenterRow/MenuCard/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "Cài đặt Đồ họa & Âm thanh"
+
+[node name="ModManagerButton" type="Button" parent="ContentMargin/MainVBox/CenterRow/MenuCard/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "Quản lý Mod (Portable)"
+
+[node name="QuitButton" type="Button" parent="ContentMargin/MainVBox/CenterRow/MenuCard/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Thoát Game"
+
+[node name="StatusCard" type="PanelContainer" parent="ContentMargin/MainVBox/CenterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_crest_card")
+
+[node name="StatusVBox" type="VBoxContainer" parent="ContentMargin/MainVBox/CenterRow/StatusCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TerminalHeader" type="Label" parent="ContentMargin/MainVBox/CenterRow/StatusCard/StatusVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.45, 0.88, 1.0, 1.0)
+text = "✦ SCHALE COMMAND TERMINAL"
+
+[node name="ContinueInfoLabel" type="Label" parent="ContentMargin/MainVBox/CenterRow/StatusCard/StatusVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.92, 0.96, 1.0, 1.0)
+text = "Đang kiểm tra dữ liệu lưu..."
+autowrap_mode = 3
+
+[node name="ModsStatusLabel" type="Label" parent="ContentMargin/MainVBox/CenterRow/StatusCard/StatusVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.75, 0.92, 0.98, 1.0)
+text = "Mod Engine: Sẵn sàng"
+autowrap_mode = 3
+
+[node name="TipsLabel" type="Label" parent="ContentMargin/MainVBox/CenterRow/StatusCard/StatusVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.68, 0.80, 0.92, 1.0)
+text = "• Màn hình chính 2D thuần không dựng 3D để khởi động tức thì trên iGPU.\n• Tự động lưu vào Auto-Save (Slot 0) khi qua ngày hoặc hoàn tất phó bản.\n• Toàn bộ dữ liệu mod và save nằm trong thư mục portable cạnh file chạy."
+autowrap_mode = 3
+
+[node name="FooterLabel" type="Label" parent="ContentMargin/MainVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.28, 0.40, 0.54, 1.0)
+text = "Godot 4.7.2 Forward+  •  Phase 4 Framework Build  •  Fan-made Non-Commercial Tribute"
+
+[node name="SaveLoadOverlay" parent="." instance=ExtResource("4_save_load")]
+layout_mode = 1
+
+[node name="SettingsMenu" parent="." instance=ExtResource("5_settings")]
+layout_mode = 1
+
+[node name="ModManagerMenu" parent="." instance=ExtResource("6_mod_mgr")]
+layout_mode = 1
+
+[node name="DisclaimerOverlay" parent="." instance=ExtResource("7_disclaimer")]
+layout_mode = 1

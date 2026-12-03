@@ -36,6 +36,15 @@ func advance_day() -> void:
 	_emit_day_advanced(false)
 	_emit_time_changed()
 
+func reset_cycle() -> void:
+	current_day = 1
+	current_hour = WAKE_UP_HOUR
+	max_ap = 100
+	current_ap = max_ap
+	_emit_ap_changed()
+	_emit_day_advanced(false)
+	_emit_time_changed()
+
 func advance_time(hours: float) -> void:
 	if hours <= 0.0:
 		return

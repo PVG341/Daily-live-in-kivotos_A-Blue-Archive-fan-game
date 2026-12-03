@@ -840,13 +840,13 @@ func get_student_profile(student_id: String, mod_loader: Node = null) -> Diction
 		if loaded_val is Dictionary and (loaded_val as Dictionary).has(student_id):
 			var sd_var: Variant = (loaded_val as Dictionary)[student_id]
 			if sd_var is StudentData:
-				return _build_mod_student_profile(sd_var as StudentData)
+				return _build_mod_student_profile(sd_var as StudentData, ml)
 
 	if not student_id.is_empty():
 		var fallback := StudentData.new()
 		fallback.id = student_id
 		fallback.student_name = student_id.capitalize()
-		return _build_mod_student_profile(fallback)
+		return _build_mod_student_profile(fallback, ml)
 	return {}
 
 func to_student_data(student_id: String, mod_loader: Node = null) -> StudentData:
@@ -1128,20 +1128,35 @@ func get_cookable_recipes() -> Array[Dictionary]:
 		})
 	return result
 
-func _build_mod_student_profile(sd: StudentData) -> Dictionary:
+func _build_mod_student_profile(sd: StudentData, mod_loader: Node = null) -> Dictionary:
 	var sid: String = sd.id
 	var sname: String = sd.student_name if not sd.student_name.is_empty() else sid.capitalize()
 	var hash_val: int = absi(sid.hash())
 	var body_col := Color.from_hsv(fmod(float(hash_val % 360) / 360.0, 1.0), 0.55, 0.88)
 	var halo_col := body_col.lightened(0.35)
-	return {
+	var accent_col := Color(0.24, 0.28, 0.38)
+	var ml: Node = _resolve_mod_loader(mod_loader)
+	var extra: Dictionary = {}
+	if ml != null and ml.has_method(&"get_student_extra"):
+		var raw_extra: Variant = ml.call(&"get_student_extra", sid)
+		if raw_extra is Dictionary:
+			extra = raw_extra
+	if extra.has("body_color"):
+		body_col = _parse_color_variant(extra["body_color"], body_col)
+		halo_col = body_col.lightened(0.35)
+	if extra.has("accent_color"):
+		accent_col = _parse_color_variant(extra["accent_color"], accent_col)
+	if extra.has("halo_color"):
+		halo_col = _parse_color_variant(extra["halo_color"], halo_col)
+
+	var profile: Dictionary = {
 		"id": sid,
 		"student_name": sname,
 		"full_name": sname,
-		"club": "Kivotos Guest Student (Mod)",
+		"club": str(extra.get("club", "Kivotos Guest Student (Mod)")),
 		"role": sd.role,
 		"squad_slot": sd.squad_slot,
-		"weapon_class": "AR",
+		"weapon_class": str(extra.get("weapon_class", "AR")),
 		"base_hp": sd.base_hp,
 		"base_atk": sd.base_atk,
 		"base_def": sd.base_def,
@@ -1150,12 +1165,12 @@ func _build_mod_student_profile(sd: StudentData) -> Dictionary:
 		"normal_model_path": sd.normal_model_path,
 		"chibi_model_path": sd.chibi_model_path,
 		"body_color": body_col,
-		"accent_color": Color(0.24, 0.28, 0.38),
+		"accent_color": accent_col,
 		"halo_color": halo_col,
 		"favorite_gift": sd.favorite_gift if not sd.favorite_gift.is_empty() else "gift_flower_bouquet",
 		"favorite_food": sd.favorite_food if not sd.favorite_food.is_empty() else "parfait",
 		"skins": [
-			{"id": "default", "label": "Trang phục Gốc", "body_color": body_col, "accent_color": Color(0.24, 0.28, 0.38), "halo_color": halo_col},
+			{"id": "default", "label": "Trang phục Gốc", "body_color": body_col, "accent_color": accent_col, "halo_color": halo_col},
 			{"id": "casual", "label": "Thường phục Schale", "body_color": body_col.inverted(), "accent_color": Color(0.92, 0.94, 0.98), "halo_color": halo_col},
 		],
 		"greetings": {
@@ -1202,6 +1217,53 @@ func _build_mod_student_profile(sd: StudentData) -> Dictionary:
 			20: {"level": 20, "title": "Lời hứa cùng %s" % sname, "description": "Mở khóa toàn bộ tiềm năng gắn kết.", "reward_card_id": "bond_link_%s_20" % sid, "reward_card_name": "Liên kết %s Lv.20" % sname},
 		},
 	}
+
+	if extra.has("greetings") and extra["greetings"] is Dictionary:
+		var merged_g: Dictionary = (profile["greetings"] as Dictionary).duplicate(true)
+		for gk in (extra["greetings"] as Dictionary):
+			merged_g[str(gk)] = str((extra["greetings"] as Dictionary)[gk])
+		profile["greetings"] = merged_g
+	for list_key in ["talk_lines", "headpat_reactions", "cheek_pinch_reactions", "momotalk_threads"]:
+		if extra.has(list_key) and extra[list_key] is Array and not (extra[list_key] as Array).is_empty():
+			profile[list_key] = (extra[list_key] as Array).duplicate(true)
+	for dict_key in ["gift_reactions", "feed_reactions"]:
+		if extra.has(dict_key) and extra[dict_key] is Dictionary:
+			var merged_d: Dictionary = (profile[dict_key] as Dictionary).duplicate(true)
+			for dk in (extra[dict_key] as Dictionary):
+				merged_d[str(dk)] = str((extra[dict_key] as Dictionary)[dk])
+			profile[dict_key] = merged_d
+	if extra.has("farewell_line") and not str(extra["farewell_line"]).is_empty():
+		profile["farewell_line"] = str(extra["farewell_line"])
+	if extra.has("skins") and extra["skins"] is Array and not (extra["skins"] as Array).is_empty():
+		var parsed_skins: Array = []
+		for raw_s in (extra["skins"] as Array):
+			if raw_s is Dictionary:
+				var s_copy: Dictionary = (raw_s as Dictionary).duplicate(true)
+				s_copy["body_color"] = _parse_color_variant(s_copy.get("body_color", body_col), body_col)
+				s_copy["accent_color"] = _parse_color_variant(s_copy.get("accent_color", accent_col), accent_col)
+				s_copy["halo_color"] = _parse_color_variant(s_copy.get("halo_color", halo_col), halo_col)
+				parsed_skins.append(s_copy)
+		if not parsed_skins.is_empty():
+			profile["skins"] = parsed_skins
+	if extra.has("bond_quests") and extra["bond_quests"] is Dictionary:
+		var merged_q: Dictionary = (profile["bond_quests"] as Dictionary).duplicate(true)
+		for qk in (extra["bond_quests"] as Dictionary):
+			var int_k: int = int(str(qk).to_int()) if str(qk).is_valid_int() else int(qk)
+			var qv: Variant = (extra["bond_quests"] as Dictionary)[qk]
+			if qv is Dictionary:
+				merged_q[int_k] = (qv as Dictionary).duplicate(true)
+		profile["bond_quests"] = merged_q
+
+	return profile
+
+func _parse_color_variant(val: Variant, fallback: Color) -> Color:
+	if val is Color:
+		return val
+	if val is String:
+		var s: String = str(val).strip_edges()
+		if not s.is_empty():
+			return Color.html(s) if Color.html_is_valid(s) else fallback
+	return fallback
 
 func _resolve_mod_loader(explicit_ml: Node = null) -> Node:
 	if explicit_ml != null and is_instance_valid(explicit_ml):

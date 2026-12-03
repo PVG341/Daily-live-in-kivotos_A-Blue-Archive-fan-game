@@ -195,21 +195,48 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 	},
 ]
 
-func get_furniture_catalog() -> Array[Dictionary]:
+func get_furniture_catalog(mod_loader_override: Node = null) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var index_by_id: Dictionary = {}
 	for entry in _FURNITURE_CATALOG:
-		out.append(entry.duplicate(true))
+		var copy: Dictionary = entry.duplicate(true)
+		index_by_id[str(copy.get("id", ""))] = out.size()
+		out.append(copy)
+	var ml: Node = _resolve_mod_loader(mod_loader_override)
+	if ml != null and ml.has_method(&"get_loaded_furniture"):
+		var raw_mod_f: Variant = ml.call(&"get_loaded_furniture")
+		if raw_mod_f is Dictionary:
+			var mod_f_dict := raw_mod_f as Dictionary
+			var keys: Array = mod_f_dict.keys()
+			keys.sort()
+			for k in keys:
+				var f_val: Variant = mod_f_dict[k]
+				if f_val is Dictionary:
+					var f_copy: Dictionary = (f_val as Dictionary).duplicate(true)
+					var fid: String = str(f_copy.get("id", str(k)))
+					if index_by_id.has(fid):
+						out[int(index_by_id[fid])] = f_copy
+					else:
+						index_by_id[fid] = out.size()
+						out.append(f_copy)
 	return out
 
-func get_furniture_def(furniture_id: String) -> Dictionary:
+func get_furniture_def(furniture_id: String, mod_loader_override: Node = null) -> Dictionary:
 	var clean_id: String = furniture_id.strip_edges()
+	var ml: Node = _resolve_mod_loader(mod_loader_override)
+	if ml != null and ml.has_method(&"get_loaded_furniture"):
+		var raw_mod_f: Variant = ml.call(&"get_loaded_furniture")
+		if raw_mod_f is Dictionary and (raw_mod_f as Dictionary).has(clean_id):
+			var mod_entry: Variant = (raw_mod_f as Dictionary)[clean_id]
+			if mod_entry is Dictionary:
+				return (mod_entry as Dictionary).duplicate(true)
 	for entry in _FURNITURE_CATALOG:
 		if str(entry.get("id", "")) == clean_id:
 			return entry.duplicate(true)
 	return {}
 
-func create_furniture_data(furniture_id: String) -> FurnitureData:
-	var def: Dictionary = get_furniture_def(furniture_id)
+func create_furniture_data(furniture_id: String, mod_loader_override: Node = null) -> FurnitureData:
+	var def: Dictionary = get_furniture_def(furniture_id, mod_loader_override)
 	if def.is_empty():
 		return null
 	var data := FurnitureDataScript.new()
@@ -221,8 +248,16 @@ func create_furniture_data(furniture_id: String) -> FurnitureData:
 	var mats: Variant = def.get("craft_materials", {})
 	data.craft_materials = (mats as Dictionary).duplicate(true) if mats is Dictionary else {}
 	data.price = int(def.get("price", 500))
-	data.model_path = "mods/furniture/%s.glb" % data.id
+	data.model_path = str(def.get("model_path", "mods/furniture/%s.glb" % data.id))
 	return data
+
+func _resolve_mod_loader(explicit_ml: Node = null) -> Node:
+	if explicit_ml != null and is_instance_valid(explicit_ml):
+		return explicit_ml
+	var loop := Engine.get_main_loop() as SceneTree
+	if loop != null and loop.root != null:
+		return loop.root.get_node_or_null("ModLoader")
+	return null
 
 func get_shop_catalog(category: String = "ALL") -> Array[Dictionary]:
 	var clean_cat: String = category.strip_edges().to_upper()

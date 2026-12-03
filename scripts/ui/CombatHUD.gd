@@ -22,8 +22,11 @@ var _ui_styles: Dictionary = {}
 var _last_cost_text: String = ""
 var _last_ex_card_states: Dictionary = {}
 var _slow_mo_active: bool = false
+var _fps_refresh_timer: float = 0.0
+var _fps_label: Label = null
 
 func _ready() -> void:
+	_fps_label = find_child("FPSLabel", true, false) as Label
 	_ensure_ba_theme_elements()
 	_ensure_commander_toolbar()
 	_ensure_sector_progress_label()
@@ -32,8 +35,38 @@ func _ready() -> void:
 	_refresh_buff_row()
 	set_active_commander_tool("NONE")
 	set_slow_mo_active(_slow_mo_active)
+	var sm := get_node_or_null("/root/SettingsManager") if is_inside_tree() else null
+	if sm != null and sm.has_signal(&"settings_changed") and not sm.is_connected(&"settings_changed", _on_settings_changed):
+		sm.connect(&"settings_changed", _on_settings_changed)
+	sync_fps_setting(sm)
+
+func _process(delta: float) -> void:
+	if _fps_label != null and is_instance_valid(_fps_label) and _fps_label.visible:
+		_fps_refresh_timer += delta
+		if _fps_refresh_timer >= 0.25:
+			_fps_refresh_timer = 0.0
+			_fps_label.text = "FPS: %d" % int(round(Engine.get_frames_per_second()))
+
+func _on_settings_changed() -> void:
+	sync_fps_setting()
+
+func sync_fps_setting(settings_override: Node = null) -> void:
+	if _fps_label == null or not is_instance_valid(_fps_label):
+		_fps_label = find_child("FPSLabel", true, false) as Label
+	if _fps_label == null:
+		return
+	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
+	var show_fps: bool = false
+	if sm != null and is_instance_valid(sm) and &"show_fps_counter" in sm:
+		show_fps = bool(sm.get(&"show_fps_counter"))
+	_fps_label.visible = show_fps
+	if show_fps:
+		_fps_label.text = "FPS: %d" % int(round(Engine.get_frames_per_second()))
 
 func _exit_tree() -> void:
+	var sm := get_node_or_null("/root/SettingsManager") if is_inside_tree() else null
+	if sm != null and is_instance_valid(sm) and sm.has_signal(&"settings_changed") and sm.is_connected(&"settings_changed", _on_settings_changed):
+		sm.disconnect(&"settings_changed", _on_settings_changed)
 	_ui_styles.clear()
 	_last_ex_card_states.clear()
 

@@ -1,0 +1,70 @@
+{
+	"id": "example_student",
+	"student_name": "Kurosaki Elena (Sample)",
+	"role": "DAMAGE_DEALER",
+	"squad_slot": "STRIKER",
+	"weapon_class": "AR",
+	"club": "Schale Independent Support Club",
+	"base_hp": 2250,
+	"base_atk": 295,
+	"base_def": 85,
+	"base_speed": 5.0,
+	"attack_range": 11.5,
+	"attack_type": "HITSCAN",
+	"favorite_gift": "gift_flower_bouquet",
+	"favorite_food": "parfait",
+	"body_color": "#4FA8E8",
+	"accent_color": "#1E2D45",
+	"halo_color": "#7FE8FF",
+	"skins": [
+		{
+			"id": "default",
+			"label": "Đồng phục Schale Mẫu",
+			"body_color": "#4FA8E8",
+			"accent_color": "#1E2D45",
+			"halo_color": "#7FE8FF"
+		},
+		{
+			"id": "casual",
+			"label": "Trang phục Dạo phố",
+			"body_color": "#F28B66",
+			"accent_color": "#263147",
+			"halo_color": "#FFD180"
+		}
+	],
+	"greetings": {
+		"MORNING": "Chào buổi sáng Sensei! Tài liệu buổi sáng đã được sắp xếp gọn gàng rồi ạ.",
+		"AFTERNOON": "Nghỉ tay uống nước chút nhé Sensei!",
+		"EVENING": "Ánh đèn văn phòng buổi tối nhìn thật dễ chịu.",
+		"NIGHT": "Khuya rồi nhưng em vẫn trực hỗ trợ Sensei đây."
+	},
+	"talk_lines": [
+		"Đây là học sinh mẫu hoàn toàn tách dữ liệu bằng JSON!",
+		"Sensei có thể sao chép file này vào thư mục mods/ để tạo nhân vật riêng."
+	],
+	"headpat_reactions": [
+		"Hì hì~ Được Sensei xoa đầu làm tinh thần tốt lên hẳn!"
+	],
+	"cheek_pinch_reactions": [
+		"Ấy da Sensei, đừng véo má bất ngờ thế chứ~"
+	],
+	"gift_reactions": {
+		"favorite": "Đúng món em thích nhất luôn!! Cảm ơn Sensei nhiều lắm!",
+		"normal": "Cảm ơn món quà của Sensei nhé!"
+	},
+	"feed_reactions": {
+		"favorite": "Ngon tuyệt vời! Đủ năng lượng cho cả chiến dịch rồi!",
+		"normal": "Món ăn ngon lắm Sensei ạ!"
+	},
+	"farewell_line": "Tạm biệt Sensei, hẹn gặp lại sau nhé!",
+	"skills": [
+		{
+			"id": "sample_burst_shot",
+			"name": "Clean Burst Volley",
+			"cost": 3,
+			"cooldown": 10.0,
+			"aoe_radius": 3.5,
+			"effect_type": "damage"
+		}
+	]
+}

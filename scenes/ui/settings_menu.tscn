@@ -7,63 +7,130 @@ script/source = "extends Control
 
 signal back_requested()
 
-@onready var render_scale_slider: HSlider = $SettingsPanel/VBoxContainer/RenderScaleSlider
-@onready var draw_distance_slider: HSlider = $SettingsPanel/VBoxContainer/DrawDistanceSlider
-@onready var shadow_tier_option: OptionButton = $SettingsPanel/VBoxContainer/ShadowTierOption
-@onready var max_students_spin: SpinBox = $SettingsPanel/VBoxContainer/MaxActiveStudentsSpinBox
-@onready var bloom_checkbox: CheckBox = $SettingsPanel/VBoxContainer/BloomCheckBox
-@onready var dof_checkbox: CheckBox = $SettingsPanel/VBoxContainer/DOFCheckBox
-@onready var particles_checkbox: CheckBox = $SettingsPanel/VBoxContainer/ParticlesCheckBox
-@onready var master_vol_slider: HSlider = $SettingsPanel/VBoxContainer/MasterVolumeSlider
-@onready var bgm_vol_slider: HSlider = $SettingsPanel/VBoxContainer/BGMVolumeSlider
-@onready var sfx_vol_slider: HSlider = $SettingsPanel/VBoxContainer/SFXVolumeSlider
-@onready var apply_button: Button = $SettingsPanel/VBoxContainer/ApplyButton
-@onready var reset_button: Button = $SettingsPanel/VBoxContainer/ResetButton
-@onready var back_button: Button = $SettingsPanel/VBoxContainer/BackButton
+var render_scale_slider: HSlider
+var draw_distance_slider: HSlider
+var shadow_tier_option: OptionButton
+var max_students_spin: SpinBox
+var bloom_checkbox: CheckBox
+var dof_checkbox: CheckBox
+var particles_checkbox: CheckBox
+var cel_shading_checkbox: CheckBox
+var outline_checkbox: CheckBox
+var show_fps_checkbox: CheckBox
+var master_vol_slider: HSlider
+var bgm_vol_slider: HSlider
+var sfx_vol_slider: HSlider
+var preset_low_btn: Button
+var preset_med_btn: Button
+var preset_high_btn: Button
+var apply_button: Button
+var reset_button: Button
+var back_button: Button
 
 func _ready() -> void:
-	if shadow_tier_option.item_count == 0:
+	render_scale_slider = find_child(\"RenderScaleSlider\", true, false) as HSlider
+	draw_distance_slider = find_child(\"DrawDistanceSlider\", true, false) as HSlider
+	shadow_tier_option = find_child(\"ShadowTierOption\", true, false) as OptionButton
+	max_students_spin = find_child(\"MaxActiveStudentsSpinBox\", true, false) as SpinBox
+	bloom_checkbox = find_child(\"BloomCheckBox\", true, false) as CheckBox
+	dof_checkbox = find_child(\"DOFCheckBox\", true, false) as CheckBox
+	particles_checkbox = find_child(\"ParticlesCheckBox\", true, false) as CheckBox
+	cel_shading_checkbox = find_child(\"CelShadingCheckBox\", true, false) as CheckBox
+	outline_checkbox = find_child(\"OutlineCheckBox\", true, false) as CheckBox
+	show_fps_checkbox = find_child(\"ShowFPSCheckBox\", true, false) as CheckBox
+	master_vol_slider = find_child(\"MasterVolumeSlider\", true, false) as HSlider
+	bgm_vol_slider = find_child(\"BGMVolumeSlider\", true, false) as HSlider
+	sfx_vol_slider = find_child(\"SFXVolumeSlider\", true, false) as HSlider
+	preset_low_btn = find_child(\"PresetLowButton\", true, false) as Button
+	preset_med_btn = find_child(\"PresetMediumButton\", true, false) as Button
+	preset_high_btn = find_child(\"PresetHighButton\", true, false) as Button
+	apply_button = find_child(\"ApplyButton\", true, false) as Button
+	reset_button = find_child(\"ResetButton\", true, false) as Button
+	back_button = find_child(\"BackButton\", true, false) as Button
+
+	if shadow_tier_option != null and shadow_tier_option.item_count == 0:
 		shadow_tier_option.add_item(\"Off\", 0)
 		shadow_tier_option.add_item(\"Low\", 1)
 		shadow_tier_option.add_item(\"Medium\", 2)
 		shadow_tier_option.add_item(\"High\", 3)
 
-	apply_button.pressed.connect(_on_apply_pressed)
-	reset_button.pressed.connect(_on_reset_pressed)
-	back_button.pressed.connect(func(): back_requested.emit())
+	if preset_low_btn != null:
+		preset_low_btn.pressed.connect(func(): _apply_preset(\"LOW\"))
+	if preset_med_btn != null:
+		preset_med_btn.pressed.connect(func(): _apply_preset(\"MEDIUM\"))
+	if preset_high_btn != null:
+		preset_high_btn.pressed.connect(func(): _apply_preset(\"HIGH\"))
+	if apply_button != null:
+		apply_button.pressed.connect(_on_apply_pressed)
+	if reset_button != null:
+		reset_button.pressed.connect(_on_reset_pressed)
+	if back_button != null:
+		back_button.pressed.connect(func(): back_requested.emit())
 	_sync_from_manager()
 
 func _get_settings_manager() -> Node:
 	return get_node_or_null(\"/root/SettingsManager\")
 
+func _apply_preset(preset_name: String) -> void:
+	var mgr: Node = _get_settings_manager()
+	if mgr == null:
+		return
+	if mgr.has_method(&\"apply_graphics_preset\"):
+		mgr.call(&\"apply_graphics_preset\", preset_name)
+	_sync_from_manager()
+	if mgr.has_method(&\"save_settings\"):
+		mgr.save_settings()
+
 func _sync_from_manager() -> void:
 	var mgr: Node = _get_settings_manager()
 	if mgr == null:
 		return
-	render_scale_slider.value = mgr.current_render_scale
-	draw_distance_slider.value = mgr.current_draw_distance
-	shadow_tier_option.selected = clampi(mgr.shadow_tier, 0, 3)
-	max_students_spin.value = mgr.max_active_students
-	bloom_checkbox.button_pressed = mgr.bloom_enabled
-	dof_checkbox.button_pressed = mgr.dof_enabled
-	particles_checkbox.button_pressed = mgr.particles_enabled
-	if &\"master_volume\" in mgr:
+	if render_scale_slider != null:
+		render_scale_slider.value = mgr.current_render_scale
+	if draw_distance_slider != null:
+		draw_distance_slider.value = mgr.current_draw_distance
+	if shadow_tier_option != null:
+		shadow_tier_option.selected = clampi(mgr.shadow_tier, 0, 3)
+	if max_students_spin != null:
+		max_students_spin.value = mgr.max_active_students
+	if bloom_checkbox != null:
+		bloom_checkbox.button_pressed = mgr.bloom_enabled
+	if dof_checkbox != null:
+		dof_checkbox.button_pressed = mgr.dof_enabled
+	if particles_checkbox != null:
+		particles_checkbox.button_pressed = mgr.particles_enabled
+	if cel_shading_checkbox != null and &\"cel_shading_enabled\" in mgr:
+		cel_shading_checkbox.button_pressed = bool(mgr.get(&\"cel_shading_enabled\"))
+	if outline_checkbox != null and &\"outline_enabled\" in mgr:
+		outline_checkbox.button_pressed = bool(mgr.get(&\"outline_enabled\"))
+	if show_fps_checkbox != null and &\"show_fps_counter\" in mgr:
+		show_fps_checkbox.button_pressed = bool(mgr.get(&\"show_fps_counter\"))
+	if master_vol_slider != null and &\"master_volume\" in mgr:
 		master_vol_slider.value = float(mgr.get(&\"master_volume\"))
-	if &\"bgm_volume\" in mgr:
+	if bgm_vol_slider != null and &\"bgm_volume\" in mgr:
 		bgm_vol_slider.value = float(mgr.get(&\"bgm_volume\"))
-	if &\"sfx_volume\" in mgr:
+	if sfx_vol_slider != null and &\"sfx_volume\" in mgr:
 		sfx_vol_slider.value = float(mgr.get(&\"sfx_volume\"))
 
 func _on_apply_pressed() -> void:
 	var mgr: Node = _get_settings_manager()
 	if mgr == null:
 		return
-	mgr.apply_render_scale(render_scale_slider.value)
-	mgr.apply_draw_distance(draw_distance_slider.value)
-	mgr.apply_shadow_tier(shadow_tier_option.selected)
-	mgr.apply_max_active_students(int(max_students_spin.value))
-	mgr.apply_post_processing(bloom_checkbox.button_pressed, dof_checkbox.button_pressed, particles_checkbox.button_pressed)
-	if mgr.has_method(&\"apply_audio_volumes\"):
+	if render_scale_slider != null:
+		mgr.apply_render_scale(render_scale_slider.value)
+	if draw_distance_slider != null:
+		mgr.apply_draw_distance(draw_distance_slider.value)
+	if shadow_tier_option != null:
+		mgr.apply_shadow_tier(shadow_tier_option.selected)
+	if max_students_spin != null:
+		mgr.apply_max_active_students(int(max_students_spin.value))
+	if bloom_checkbox != null and dof_checkbox != null and particles_checkbox != null:
+		mgr.apply_post_processing(bloom_checkbox.button_pressed, dof_checkbox.button_pressed, particles_checkbox.button_pressed)
+	if cel_shading_checkbox != null and outline_checkbox != null and mgr.has_method(&\"apply_cel_shading\"):
+		mgr.call(&\"apply_cel_shading\", cel_shading_checkbox.button_pressed, outline_checkbox.button_pressed)
+	if show_fps_checkbox != null and mgr.has_method(&\"apply_show_fps_counter\"):
+		mgr.call(&\"apply_show_fps_counter\", show_fps_checkbox.button_pressed)
+	if master_vol_slider != null and bgm_vol_slider != null and sfx_vol_slider != null and mgr.has_method(&\"apply_audio_volumes\"):
 		mgr.call(&\"apply_audio_volumes\", master_vol_slider.value, bgm_vol_slider.value, sfx_vol_slider.value)
 	mgr.save_settings()
 
@@ -103,16 +170,47 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = -305.0
-offset_right = 220.0
-offset_bottom = 305.0
+offset_left = -265.0
+offset_top = -300.0
+offset_right = 265.0
+offset_bottom = 300.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="SettingsPanel"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 4
+
+[node name="SettingsTitle" type="Label" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+theme_type_variation = &"SchaleTitleLabel"
+text = "CÀI ĐẶT HỆ THỐNG & ĐỒ HỌA"
+
+[node name="PresetLabel" type="Label" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+text = "Cấu hình Nhanh (Graphics Preset)"
+
+[node name="PresetRow" type="HBoxContainer" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PresetLowButton" type="Button" parent="SettingsPanel/VBoxContainer/PresetRow"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Low (iGPU)"
+
+[node name="PresetMediumButton" type="Button" parent="SettingsPanel/VBoxContainer/PresetRow"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Medium"
+
+[node name="PresetHighButton" type="Button" parent="SettingsPanel/VBoxContainer/PresetRow"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "High"
 
 [node name="RenderScaleLabel" type="Label" parent="SettingsPanel/VBoxContainer"]
 layout_mode = 2
@@ -153,19 +251,41 @@ min_value = 1.0
 max_value = 10.0
 value = 5.0
 
-[node name="BloomCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer"]
+[node name="PostFXRow" type="HBoxContainer" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BloomCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer/PostFXRow"]
 layout_mode = 2
 button_pressed = true
 text = "Bloom"
 
-[node name="DOFCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer"]
+[node name="DOFCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer/PostFXRow"]
 layout_mode = 2
-text = "Depth of Field"
+text = "DOF"
 
-[node name="ParticlesCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer"]
+[node name="ParticlesCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer/PostFXRow"]
 layout_mode = 2
 button_pressed = true
 text = "Particles"
+
+[node name="StyleFPSRow" type="HBoxContainer" parent="SettingsPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CelShadingCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer/StyleFPSRow"]
+layout_mode = 2
+button_pressed = true
+text = "Cel-Shading"
+
+[node name="OutlineCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer/StyleFPSRow"]
+layout_mode = 2
+button_pressed = true
+text = "Viền Outline"
+
+[node name="ShowFPSCheckBox" type="CheckBox" parent="SettingsPanel/VBoxContainer/StyleFPSRow"]
+layout_mode = 2
+text = "Hiện FPS"
 
 [node name="MasterVolumeLabel" type="Label" parent="SettingsPanel/VBoxContainer"]
 layout_mode = 2
@@ -200,14 +320,25 @@ max_value = 1.0
 step = 0.05
 value = 0.85
 
-[node name="ApplyButton" type="Button" parent="SettingsPanel/VBoxContainer"]
+[node name="FooterButtons" type="HBoxContainer" parent="SettingsPanel/VBoxContainer"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ApplyButton" type="Button" parent="SettingsPanel/VBoxContainer/FooterButtons"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SchaleAccentButton"
 text = "Apply"
 
-[node name="ResetButton" type="Button" parent="SettingsPanel/VBoxContainer"]
+[node name="ResetButton" type="Button" parent="SettingsPanel/VBoxContainer/FooterButtons"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Reset"
 
-[node name="BackButton" type="Button" parent="SettingsPanel/VBoxContainer"]
+[node name="BackButton" type="Button" parent="SettingsPanel/VBoxContainer/FooterButtons"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Back"

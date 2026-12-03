@@ -511,7 +511,7 @@ func _cell_footprint_center(cell: Vector2i, grid_size: Vector2i, rot_deg: int) -
 	return Vector3(wx, grid_origin.y, wz)
 
 func _spawn_placed_node(data: FurnitureData, cell: Vector2i, rot_deg: int) -> void:
-	var f_node: Node3D = FurnitureMeshFactoryScript.build_furniture_node(data.id, data.grid_size, false, true)
+	var f_node: Node3D = FurnitureMeshFactoryScript.build_furniture_node(data.id, data.grid_size, false, true, data.model_path)
 	f_node.position = _cell_footprint_center(cell, data.grid_size, rot_deg)
 	f_node.rotation_degrees.y = float(-rot_deg)
 	_placed_root.add_child(f_node)

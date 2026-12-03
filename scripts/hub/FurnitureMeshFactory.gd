@@ -8,7 +8,8 @@ static func build_furniture_node(
 	furniture_id: String,
 	grid_size: Vector2i,
 	as_ghost: bool = false,
-	ghost_valid: bool = true
+	ghost_valid: bool = true,
+	custom_model_path: String = ""
 ) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Furniture_%s" % furniture_id
@@ -16,7 +17,7 @@ static func build_furniture_node(
 	var fd: float = float(maxi(1, grid_size.y))
 
 	if not as_ghost:
-		var custom_path: String = "mods/furniture/%s.glb" % furniture_id
+		var custom_path: String = custom_model_path if not custom_model_path.is_empty() else ("mods/furniture/%s.glb" % furniture_id)
 		var glb_inst: Node3D = ModelAssetLoaderScript.instantiate_by_filename(custom_path, true)
 		if glb_inst != null:
 			root.add_child(glb_inst)

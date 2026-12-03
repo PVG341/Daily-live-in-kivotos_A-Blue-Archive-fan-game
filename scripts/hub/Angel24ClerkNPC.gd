@@ -5,6 +5,7 @@ extends InteractableBase
 signal clerk_interacted(clerk: Node)
 
 const ModelAssetLoaderScript := preload("res://scripts/core/ModelAssetLoader.gd")
+const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.gd")
 
 var clerk_id: String = "sora"
 var display_name: String = "Sora"
@@ -146,6 +147,21 @@ func _ensure_visual_nodes() -> void:
 	_nameplate.outline_size = 8
 	_nameplate.text = "Sora\n✦ Angel 24"
 	_visual_root.add_child(_nameplate)
+	refresh_visual_settings()
+
+func refresh_visual_settings(settings_override: Node = null) -> void:
+	var sm: Node = settings_override
+	if sm == null and is_inside_tree():
+		sm = get_node_or_null("/root/SettingsManager")
+	var cel_on: bool = true
+	var outline_on: bool = true
+	if sm != null and is_instance_valid(sm):
+		if &"cel_shading_enabled" in sm:
+			cel_on = bool(sm.get(&"cel_shading_enabled"))
+		if &"outline_enabled" in sm:
+			outline_on = bool(sm.get(&"outline_enabled"))
+	if _visual_root != null and is_instance_valid(_visual_root):
+		CelShadingApplierScript.apply_to_subtree(_visual_root, cel_on, outline_on)
 
 func _build_clerk_proxy(parent: Node3D) -> void:
 	var skin_mat := StandardMaterial3D.new()
