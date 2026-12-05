@@ -8,10 +8,15 @@ const BONUS_GIFT_PER_OVERFLOW: float = 0.15
 ## Hard cap on simultaneously spawned 3D student NPCs to protect framerate on low-end PCs.
 var max_active_students: int = 5
 
-## Syncs max_active_students from SettingsManager if available.
-func sync_from_settings(settings_manager: Object) -> void:
-	if settings_manager != null and "max_active_students" in settings_manager:
+## Syncs max_active_students from SettingsManager and optional per-zone cap.
+func sync_from_settings(settings_manager: Object, zone_cap: int = 0) -> void:
+	if settings_manager != null and typeof(settings_manager) == TYPE_OBJECT and is_instance_valid(settings_manager) and "max_active_students" in settings_manager:
 		max_active_students = maxi(1, int(settings_manager.max_active_students))
+	apply_zone_cap(zone_cap)
+
+func apply_zone_cap(zone_cap: int) -> void:
+	if zone_cap > 0:
+		max_active_students = maxi(1, mini(max_active_students, zone_cap))
 
 ## Splits desired daily visitors into FPS-capped active_spawns, overflow_queue, and bonus_gift_multiplier.
 func calculate_daily_visitors(

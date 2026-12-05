@@ -327,6 +327,7 @@ size = Vector3(2.8, 0.2, 10.0623)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 8.2)
 script = ExtResource("6_portal")
 target_scene_path = "res://scenes/hub/zones/schale_office.tscn"
+target_zone_id = "schale_office"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Floor1_Lobby/BuildingExitPortal"]
 shape = SubResource("BoxShape3D_portal")
@@ -489,6 +490,57 @@ shape = SubResource("BoxShape3D_elev_ctrl")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="ElevatorSystem/ElevatorPlatform/ElevatorControl"]
 mesh = SubResource("BoxMesh_elev_ctrl")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="Spawn_default" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(0, 0.1, 5)
+
+[node name="Spawn_angel24" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(0, 0.1, -12)
+
+[node name="Spawn_bus_stop" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-5, 0.1, 6.2)
+
+[node name="Spawn_office_2f" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(0, 4.6, -12)
+
+[node name="Spawn_office_desk" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(0, 4.6, -13)
+
+[node name="VisitorSpots" type="Node3D" parent="."]
+
+[node name="Spot_01" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.6, 4.5, -11.6)
+rotation = Vector3(0, 2.1588, 0)
+
+[node name="Spot_02" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(3.6, 4.5, -11.8)
+rotation = Vector3(0, -2.11943, 0)
+
+[node name="Spot_03" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(3.8, 4.5, -16.4)
+rotation = Vector3(0, -1.00748, 0)
+
+[node name="Spot_04" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-4, 0, 2.2)
+rotation = Vector3(0, 2.07368, 0)
+
+[node name="Spot_05" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(4, 0, 2.2)
+rotation = Vector3(0, -2.07368, 0)
+
+[node name="Spot_06" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-4, 0, -5.2)
+rotation = Vector3(0, 0.6557, 0)
+
+[node name="Spot_07" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(3.6, 0, -5.2)
+rotation = Vector3(0, -0.60554, 0)
+
+[node name="Spot_08" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.2, 0, 5)
+rotation = Vector3(0, 2.57203, 0)
 
 [node name="Sensei" parent="." instance=ExtResource("12_sensei")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 6)

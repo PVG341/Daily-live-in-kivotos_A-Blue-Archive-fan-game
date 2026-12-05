@@ -37,6 +37,7 @@ const TITLE_SCREEN_SCENE: String = "res://scenes/ui/main_menu.tscn"
 @export var settings_menu_path: NodePath
 @export var mod_manager_path: NodePath
 @export var shittim_chest_path: NodePath
+@export var zone_id_override: String = ""
 
 var hud: HUDManager = null
 var sensei: SenseiController = null
@@ -66,7 +67,11 @@ var crafting_station: InteractableBase = null
 var rest_sofa_station: InteractableBase = null
 var bus_stop_station: InteractableBase = null
 var abydos_taskboard_station: InteractableBase = null
-var current_zone_id: String = "schale_building"
+var current_zone_id: String = ""
+var _zone_def: Dictionary = {}
+var _connected_stations: Array[Node] = []
+var _connected_portals: Array[Node] = []
+var _pending_portal_curfew_key: String = ""
 var visitor_spawner := VisitorSpawnerScript.new()
 var _sortie_service := SortieDispatchServiceScript.new()
 var _catalog := StudentCatalogServiceScript.new()
@@ -105,7 +110,9 @@ var _cam_exit_start_fov: float = 56.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_resolve_nodes()
-	current_zone_id = _detect_current_zone_id()
+	var mod_loader_node: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	current_zone_id = _detect_current_zone_id(mod_loader_node)
+	_zone_def = WorldMapCatalogScript.get_zone_def(current_zone_id, mod_loader_node) if not current_zone_id.is_empty() else {}
 	_ensure_mission_terminal()
 	_ensure_lighting_controller()
 	_ensure_decoration_controller()
@@ -121,10 +128,14 @@ func _ready() -> void:
 			save_mgr_node.set(&"track_playtime", true)
 		if &"current_zone" in save_mgr_node and not current_zone_id.is_empty():
 			save_mgr_node.set(&"current_zone", current_zone_id)
-		if current_zone_id == "abydos_academy" and save_mgr_node.has_method(&"unlock_hub_student"):
-			save_mgr_node.call(&"unlock_hub_student", "nonomi")
-			save_mgr_node.call(&"unlock_hub_student", "ayane")
-	if phone_os != null and is_instance_valid(phone_os) and phone_os.has_method(&"set_current_hub_zone"):
+		if save_mgr_node.has_method(&"unlock_hub_student") and not _zone_def.is_empty():
+			var unlock_var: Variant = _zone_def.get("unlock_students_on_visit", [])
+			if unlock_var is Array:
+				for raw_usid in (unlock_var as Array):
+					var usid: String = str(raw_usid).strip_edges()
+					if not usid.is_empty():
+						save_mgr_node.call(&"unlock_hub_student", usid)
+	if not current_zone_id.is_empty() and phone_os != null and is_instance_valid(phone_os) and phone_os.has_method(&"set_current_hub_zone"):
 		phone_os.call(&"set_current_hub_zone", current_zone_id)
 	_register_zone_spawn_points()
 	_apply_pending_spawn_point()
@@ -145,9 +156,15 @@ func _ready() -> void:
 	_sync_mouse_mode()
 	if DisplayServer.get_name() != "headless":
 		var audio_mgr := get_node_or_null("/root/AudioManager")
-		if audio_mgr != null and audio_mgr.has_method(&"play_bgm") and not bool(audio_mgr.get(&"is_bgm_playing")):
-			var initial_track: String = phone_os.current_bgm_track if phone_os != null else "Constant Moderato"
-			audio_mgr.call(&"play_bgm", initial_track)
+		if audio_mgr != null and audio_mgr.has_method(&"play_bgm"):
+			var zone_bgm: String = str(_zone_def.get("bgm_track", "")).strip_edges()
+			if not zone_bgm.is_empty():
+				audio_mgr.call(&"play_bgm", zone_bgm)
+				if phone_os != null and is_instance_valid(phone_os) and &"current_bgm_track" in phone_os:
+					phone_os.set(&"current_bgm_track", zone_bgm)
+			elif not bool(audio_mgr.get(&"is_bgm_playing")):
+				var initial_track: String = phone_os.current_bgm_track if phone_os != null else "Constant Moderato"
+				audio_mgr.call(&"play_bgm", initial_track)
 
 func _process(delta: float) -> void:
 	if _is_exiting_inworld_cam:
@@ -474,10 +491,29 @@ func _on_hub_save_slot_loaded(_slot: int) -> void:
 		pause_menu.toggle_pause()
 	if is_inside_tree():
 		get_tree().paused = false
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var mod_loader: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	var saved_zone: String = str(save_mgr.get(&"current_zone")).strip_edges().to_lower() if (save_mgr != null and &"current_zone" in save_mgr) else ""
+	if not saved_zone.is_empty():
+		var resolved: Dictionary = WorldMapCatalogScript.resolve_zone_or_fallback(saved_zone, mod_loader)
+		var target_zid: String = str(resolved.get("zone_id", "")).strip_edges().to_lower()
+		var target_scene: String = str(resolved.get("scene_path", "")).strip_edges()
+		if bool(resolved.get("was_fallback", false)) and save_mgr != null and &"current_zone" in save_mgr:
+			save_mgr.set(&"current_zone", target_zid)
+		if not target_zid.is_empty() and target_zid != current_zone_id and not target_scene.is_empty():
+			var spawn_id: String = str(resolved.get("default_spawn_id", "default"))
+			var ztm: Node = get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+			if ztm != null and ztm.has_method(&"transition_to"):
+				ztm.call(&"transition_to", target_scene, spawn_id, str(resolved.get("title", "")))
+				return
+			elif is_inside_tree() and ResourceLoader.exists(target_scene):
+				get_tree().change_scene_to_file(target_scene)
+				return
 	if decoration_controller != null and is_instance_valid(decoration_controller):
 		decoration_controller.rebuild_from_save()
 	_sync_lighting_and_clock(true)
 	refresh_office_visitors()
+	_refresh_daily_pickups()
 	if phone_os != null and is_instance_valid(phone_os):
 		phone_os.refresh_live_panels()
 	if hud != null and is_instance_valid(hud):
@@ -783,9 +819,14 @@ func _ensure_lighting_controller() -> void:
 func _ensure_decoration_controller() -> void:
 	if decoration_controller != null and is_instance_valid(decoration_controller):
 		return
-	var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
-	var has_desk: bool = find_child("SenseiDesk", true, false) != null
-	if not has_floor2 and not has_desk:
+	var is_office: bool = false
+	if not _zone_def.is_empty():
+		is_office = bool(_zone_def.get("is_office_zone", false))
+	else:
+		var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
+		var has_desk: bool = find_child("SenseiDesk", true, false) != null
+		is_office = has_floor2 or has_desk
+	if not is_office:
 		return
 	decoration_controller = OfficeDecorationControllerScript.new()
 	decoration_controller.name = "OfficeDecorationController"
@@ -1046,6 +1087,32 @@ func _sync_lighting_and_clock(instant: bool = false) -> void:
 	if hud != null and hud.has_method(&"update_clock"):
 		hud.call(&"update_clock", hr, tod)
 
+func resolve_zone_visitor_ids(
+	zone_def: Dictionary,
+	_current_day: int,
+	_time_of_day: String,
+	save_mgr: Node,
+	mod_loader: Node
+) -> Array[String]:
+	if zone_def.is_empty():
+		var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
+		var has_desk: bool = find_child("SenseiDesk", true, false) != null
+		var is_abydos_legacy: bool = find_child("AbydosSchoolBuilding", true, false) != null
+		if is_abydos_legacy:
+			return _catalog.get_school_student_ids("ABYDOS", mod_loader)
+		if has_floor2 or has_desk:
+			return _catalog.get_schale_office_visitor_ids(save_mgr, mod_loader)
+		return []
+	if bool(zone_def.get("is_office_zone", false)):
+		return _catalog.get_schale_office_visitor_ids(save_mgr, mod_loader)
+	var school_id: String = str(zone_def.get("school_id", "")).strip_edges().to_upper()
+	if not school_id.is_empty():
+		return _catalog.get_school_student_ids(school_id, mod_loader)
+	return []
+
+func _resolve_zone_student_cap(zone_def: Dictionary, settings_mgr: Node) -> int:
+	return WorldMapCatalogScript.get_effective_student_cap(zone_def, settings_mgr)
+
 func refresh_office_visitors(
 	day_override: int = -1,
 	comfort_override: int = -1,
@@ -1055,23 +1122,39 @@ func refresh_office_visitors(
 ) -> Dictionary:
 	_clear_visitors()
 
-	var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
-	var has_desk: bool = find_child("SenseiDesk", true, false) != null
-	var is_abydos: bool = (find_child("AbydosSchoolBuilding", true, false) != null)
-	if not has_floor2 and not has_desk and not is_abydos:
-		return {}
-
 	var settings_mgr: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
 	var save_mgr: Node = save_override if save_override != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	var dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 	var mod_loader: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
 
+	var zdef: Dictionary = _zone_def
+	if (zdef.is_empty() or mod_loader_override != null) and not current_zone_id.is_empty():
+		zdef = WorldMapCatalogScript.get_zone_def(current_zone_id, mod_loader)
+
+	var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
+	var has_desk: bool = find_child("SenseiDesk", true, false) != null
+	var is_abydos_legacy: bool = (find_child("AbydosSchoolBuilding", true, false) != null)
+	if zdef.is_empty() and not has_floor2 and not has_desk and not is_abydos_legacy:
+		last_visitor_result = {}
+		return {}
+
 	var current_day: int = day_override if day_override > 0 else (int(dcm.get(&"current_day")) if dcm != null and &"current_day" in dcm else 1)
-	var default_comfort: int = 900 if is_abydos else 500
-	var comfort: int = comfort_override if comfort_override >= 0 else (int(save_mgr.get(&"office_comfort_score")) if (not is_abydos and save_mgr != null and &"office_comfort_score" in save_mgr) else default_comfort)
+	var time_of_day: String = str(dcm.call(&"get_time_of_day")) if (dcm != null and dcm.has_method(&"get_time_of_day")) else "MORNING"
+	var all_ids: Array[String] = resolve_zone_visitor_ids(zdef, current_day, time_of_day, save_mgr, mod_loader)
+	if all_ids.is_empty():
+		last_visitor_result = {
+			"active_spawns": [],
+			"overflow_queue": [],
+			"bonus_gift_multiplier": 1.0,
+		}
+		return last_visitor_result
+
+	var is_office: bool = bool(zdef.get("is_office_zone", false)) if not zdef.is_empty() else (has_floor2 or has_desk)
+	var default_comfort: int = int(zdef.get("default_comfort_fallback", 500)) if not zdef.is_empty() else (900 if is_abydos_legacy else 500)
+	var comfort: int = comfort_override if comfort_override >= 0 else (int(save_mgr.get(&"office_comfort_score")) if (is_office and save_mgr != null and &"office_comfort_score" in save_mgr) else default_comfort)
 
 	var priority_ids: Array[String] = []
-	if not is_abydos and save_mgr != null and &"invited_office_students" in save_mgr:
+	if is_office and save_mgr != null and &"invited_office_students" in save_mgr:
 		var inv_var: Variant = save_mgr.get(&"invited_office_students")
 		if inv_var is Array:
 			for raw_p in (inv_var as Array):
@@ -1079,8 +1162,8 @@ func refresh_office_visitors(
 				if not p_sid.is_empty():
 					priority_ids.append(p_sid)
 
-	var all_ids: Array[String] = _catalog.get_school_student_ids("ABYDOS", mod_loader) if is_abydos else _catalog.get_schale_office_visitor_ids(save_mgr, mod_loader)
-	visitor_spawner.sync_from_settings(settings_mgr)
+	var zone_cap: int = int(zdef.get("max_active_students_cap", 0)) if not zdef.is_empty() else 0
+	visitor_spawner.sync_from_settings(settings_mgr, zone_cap)
 	var vres: Dictionary = visitor_spawner.calculate_daily_visitors(all_ids, comfort, maxi(0, current_day - 1), priority_ids)
 	last_visitor_result = vres
 
@@ -1091,54 +1174,77 @@ func refresh_office_visitors(
 			_visitors_container.name = "VisitingStudents"
 			add_child(_visitors_container)
 
-	var spots: Array[Vector3] = []
-	if is_abydos:
-		spots = [
-			Vector3(-2.8, 0.0, -9.8),
-			Vector3(2.8, 0.0, -9.8),
-			Vector3(-3.4, 0.0, -14.0),
-			Vector3(-3.6, 0.0, 3.2),
-			Vector3(3.6, 0.0, 3.2),
-		]
-	elif has_floor2:
-		spots = [
-			Vector3(-3.6, 4.5, -11.6),
-			Vector3(3.6, 4.5, -11.8),
-			Vector3(3.8, 4.5, -16.4),
-			Vector3(-4.0, 0.0, 2.2),
-			Vector3(4.0, 0.0, 2.2),
-			Vector3(-4.0, 0.0, -5.2),
-			Vector3(3.6, 0.0, -5.2),
-			Vector3(-3.2, 0.0, 5.0),
-		]
-	else:
-		spots = [
-			Vector3(-4.0, 0.0, -0.5),
-			Vector3(4.0, 0.0, -0.5),
-			Vector3(4.5, 0.0, -4.5),
-			Vector3(-4.2, 0.0, 3.0),
-			Vector3(4.2, 0.0, 3.0),
-			Vector3(0.0, 0.0, 4.8),
-		]
+	var spot_entries: Array[Dictionary] = []
+	var spots_root := find_child("VisitorSpots", true, false) as Node3D
+	if spots_root != null:
+		for ch in spots_root.get_children():
+			if ch is Marker3D:
+				var m3 := ch as Marker3D
+				var mpos: Vector3 = m3.global_position if m3.is_inside_tree() else m3.position
+				var myaw: float = m3.global_rotation.y if m3.is_inside_tree() else m3.rotation.y
+				var mright: Vector3 = m3.global_transform.basis.x if m3.is_inside_tree() else m3.transform.basis.x
+				spot_entries.append({"pos": mpos, "yaw": myaw, "right": mright})
+
+	if spot_entries.is_empty():
+		var fallback_spots: Array[Vector3] = []
+		if is_abydos_legacy:
+			fallback_spots = [
+				Vector3(-2.8, 0.0, -9.8),
+				Vector3(2.8, 0.0, -9.8),
+				Vector3(-3.4, 0.0, -14.0),
+				Vector3(-3.6, 0.0, 3.2),
+				Vector3(3.6, 0.0, 3.2),
+			]
+		elif has_floor2:
+			fallback_spots = [
+				Vector3(-3.6, 4.5, -11.6),
+				Vector3(3.6, 4.5, -11.8),
+				Vector3(3.8, 4.5, -16.4),
+				Vector3(-4.0, 0.0, 2.2),
+				Vector3(4.0, 0.0, 2.2),
+				Vector3(-4.0, 0.0, -5.2),
+				Vector3(3.6, 0.0, -5.2),
+				Vector3(-3.2, 0.0, 5.0),
+			]
+		else:
+			fallback_spots = [
+				Vector3(-4.0, 0.0, -0.5),
+				Vector3(4.0, 0.0, -0.5),
+				Vector3(4.5, 0.0, -4.5),
+				Vector3(-4.2, 0.0, 3.0),
+				Vector3(4.2, 0.0, 3.0),
+				Vector3(0.0, 0.0, 4.8),
+			]
+		for fpos in fallback_spots:
+			var look_target_z: float = (-11.8 if fpos.z < -4.0 else 3.2) if is_abydos_legacy else (-14.0 if fpos.y >= 4.0 else 0.0)
+			var fyaw: float = atan2(-fpos.x, look_target_z - fpos.z)
+			spot_entries.append({"pos": fpos, "yaw": fyaw, "right": Vector3(cos(fyaw), 0.0, -sin(fyaw))})
 
 	var active_spawns_var: Variant = vres.get("active_spawns", [])
 	var active_spawns: Array = active_spawns_var if active_spawns_var is Array else []
 	ModelAssetLoaderScript.prewarm_student_list(active_spawns, save_mgr)
 	for i in range(active_spawns.size()):
 		var sid: String = str(active_spawns[i])
-		if sid.is_empty():
+		if sid.is_empty() or spot_entries.is_empty():
 			continue
 		var npc := HubStudentNPCScript.new()
 		npc.name = "Visitor_%s" % sid
-		var base_pos: Vector3 = spots[i % spots.size()]
-		var extra_ring: int = int(i / spots.size())
-		if extra_ring > 0:
-			base_pos += Vector3(float(extra_ring) * 1.4, 0.0, 0.6)
+		var base_pos: Vector3
+		var home_yaw: float
+		if i < spot_entries.size():
+			var se: Dictionary = spot_entries[i]
+			base_pos = se["pos"] as Vector3
+			home_yaw = float(se["yaw"])
+		else:
+			var last_se: Dictionary = spot_entries[spot_entries.size() - 1]
+			var extra_idx: int = i - spot_entries.size() + 1
+			var right_dir: Vector3 = (last_se["right"] as Vector3).normalized()
+			if right_dir.length_squared() < 0.001:
+				right_dir = Vector3.RIGHT
+			base_pos = (last_se["pos"] as Vector3) + right_dir * (1.4 * float(extra_idx))
+			home_yaw = float(last_se["yaw"])
 		npc.position = base_pos
-		var look_target_z: float = (-11.8 if base_pos.z < -4.0 else 3.2) if is_abydos else (-14.0 if base_pos.y >= 4.0 else 0.0)
-		var dx: float = -base_pos.x
-		var dz: float = look_target_z - base_pos.z
-		npc.set_home_rotation(atan2(dx, dz))
+		npc.set_home_rotation(home_yaw)
 
 		var bond_lvl: int = int(save_mgr.call(&"get_student_bond_level", sid)) if (save_mgr != null and save_mgr.has_method(&"get_student_bond_level")) else 1
 		var skin_id: String = "default"
@@ -1584,9 +1690,13 @@ func _on_shittim_space_exited() -> void:
 		phone_os.refresh_live_panels()
 	_sync_mouse_mode()
 
-func _detect_current_zone_id() -> String:
+func _detect_current_zone_id(mod_loader_override: Node = null) -> String:
+	var clean_override: String = zone_id_override.strip_edges().to_lower()
+	if not clean_override.is_empty():
+		return clean_override
+	var ml: Node = mod_loader_override if (mod_loader_override != null and typeof(mod_loader_override) == TYPE_OBJECT and is_instance_valid(mod_loader_override)) else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
 	if not scene_file_path.is_empty():
-		var by_path: String = WorldMapCatalogScript.get_zone_id_for_scene(scene_file_path)
+		var by_path: String = WorldMapCatalogScript.get_zone_id_for_scene(scene_file_path, ml)
 		if not by_path.is_empty():
 			return by_path
 	if find_child("AbydosSchoolBuilding", true, false) != null:
@@ -1595,7 +1705,7 @@ func _detect_current_zone_id() -> String:
 		return "schale_building"
 	if find_child("SenseiDesk", true, false) != null:
 		return "schale_office"
-	return "schale_building"
+	return ""
 
 func _register_zone_spawn_points() -> void:
 	var ztm: Node = get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
@@ -1603,32 +1713,8 @@ func _register_zone_spawn_points() -> void:
 		return
 	if ztm.has_method(&"clear_spawn_points"):
 		ztm.call(&"clear_spawn_points")
-	var defaults_map: Dictionary = {}
-	match current_zone_id:
-		"abydos_academy":
-			defaults_map = {
-				"default": Vector3(6.2, 0.1, 17.6),
-				"bus_stop": Vector3(6.2, 0.1, 17.6),
-				"ramen_stall": Vector3(-7.4, 0.1, 13.8),
-				"abydos_courtyard": Vector3(0.0, 0.1, 4.5),
-				"abydos_clubroom": Vector3(0.0, 0.1, -9.2),
-			}
-		"schale_office":
-			defaults_map = {
-				"default": Vector3(0.0, 0.1, 3.0),
-				"office_desk": Vector3(0.0, 0.1, 2.0),
-			}
-		_:
-			defaults_map = {
-				"default": Vector3(0.0, 0.1, 5.0),
-				"angel24": Vector3(0.0, 0.1, -12.0),
-				"bus_stop": Vector3(-5.0, 0.1, 6.2),
-				"office_2f": Vector3(0.0, 4.6, -12.0),
-				"office_desk": Vector3(0.0, 4.6, -13.0),
-			}
-	for k in defaults_map.keys():
-		ztm.call(&"register_spawn_point", k, defaults_map[k])
 	var sp_root := find_child("SpawnPoints", true, false) as Node3D
+	var registered_any: bool = false
 	if sp_root != null:
 		for ch in sp_root.get_children():
 			if ch is Marker3D:
@@ -1638,7 +1724,48 @@ func _register_zone_spawn_points() -> void:
 				if not sid.is_empty():
 					var m3 := ch as Marker3D
 					var mpos: Vector3 = m3.global_position if m3.is_inside_tree() else m3.position
-					ztm.call(&"register_spawn_point", sid, mpos)
+					var myaw: float = m3.global_rotation.y if m3.is_inside_tree() else m3.rotation.y
+					if ztm.has_method(&"register_spawn_transform"):
+						ztm.call(&"register_spawn_transform", sid, mpos, myaw)
+					else:
+						ztm.call(&"register_spawn_point", sid, mpos)
+					registered_any = true
+	if not registered_any:
+		var defaults_map: Dictionary = {}
+		match current_zone_id:
+			"abydos_academy":
+				defaults_map = {
+					"default": Vector3(6.2, 0.1, 17.6),
+					"bus_stop": Vector3(6.2, 0.1, 17.6),
+					"ramen_stall": Vector3(-7.4, 0.1, 13.8),
+					"abydos_courtyard": Vector3(0.0, 0.1, 4.5),
+					"abydos_clubroom": Vector3(0.0, 0.1, -9.2),
+				}
+			"schale_office":
+				defaults_map = {
+					"default": Vector3(0.0, 0.1, 3.0),
+					"office_desk": Vector3(0.0, 0.1, 2.0),
+				}
+			"schale_building":
+				defaults_map = {
+					"default": Vector3(0.0, 0.1, 5.0),
+					"angel24": Vector3(0.0, 0.1, -12.0),
+					"bus_stop": Vector3(-5.0, 0.1, 6.2),
+					"office_2f": Vector3(0.0, 4.6, -12.0),
+					"office_desk": Vector3(0.0, 4.6, -13.0),
+				}
+		for k in defaults_map.keys():
+			ztm.call(&"register_spawn_point", k, defaults_map[k])
+
+func _apply_spawn_transform(target_pos: Vector3, has_yaw: bool = false, target_yaw: float = 0.0) -> void:
+	if sensei == null or not is_instance_valid(sensei):
+		return
+	if sensei.is_inside_tree():
+		sensei.global_position = target_pos
+	else:
+		sensei.position = target_pos
+	if has_yaw:
+		sensei.rotation.y = target_yaw
 
 func _apply_pending_spawn_point() -> void:
 	if sensei == null or not is_instance_valid(sensei):
@@ -1655,13 +1782,23 @@ func _apply_pending_spawn_point() -> void:
 	if pending_id.is_empty():
 		return
 	if &"spawn_points" in ztm:
-		var sp_dict: Variant = ztm.get(&"spawn_points")
-		if sp_dict is Dictionary and (sp_dict as Dictionary).has(pending_id):
-			var target_pos: Vector3 = (sp_dict as Dictionary)[pending_id] as Vector3
-			if sensei.is_inside_tree():
-				sensei.global_position = target_pos
-			else:
-				sensei.position = target_pos
+		var sp_dict_var: Variant = ztm.get(&"spawn_points")
+		if sp_dict_var is Dictionary:
+			var sp_dict := sp_dict_var as Dictionary
+			var resolved_id: String = pending_id
+			if not sp_dict.has(resolved_id):
+				var def_sp: String = str(_zone_def.get("default_spawn_id", "default")).strip_edges()
+				if not def_sp.is_empty() and sp_dict.has(def_sp):
+					resolved_id = def_sp
+				elif sp_dict.has("default"):
+					resolved_id = "default"
+				else:
+					resolved_id = ""
+			if not resolved_id.is_empty() and sp_dict.has(resolved_id):
+				var target_pos: Vector3 = sp_dict[resolved_id] as Vector3
+				var has_yaw: bool = ztm.has_method(&"has_spawn_yaw") and bool(ztm.call(&"has_spawn_yaw", resolved_id))
+				var target_yaw: float = float(ztm.call(&"get_spawn_yaw", resolved_id)) if has_yaw else 0.0
+				_apply_spawn_transform(target_pos, has_yaw, target_yaw)
 
 func _refresh_daily_pickups(save_override: Node = null, dcm_override: Node = null) -> void:
 	var stack: Array[Node] = [self]
@@ -1672,22 +1809,63 @@ func _refresh_daily_pickups(save_override: Node = null, dcm_override: Node = nul
 		for ch in cur.get_children():
 			stack.append(ch)
 
-func perform_fast_travel(zone_id: String, spawn_point_id: String = "") -> bool:
+func show_portal_notice(message: String) -> void:
+	if hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+		hud.call(&"show_notification", message, 3.2)
+
+func perform_zone_portal_transition(
+	target_zone_id: String,
+	spawn_point_id: String = "",
+	travel_hours_override: float = -1.0,
+	mod_loader_override: Node = null
+) -> bool:
+	var ml: Node = mod_loader_override if (mod_loader_override != null and typeof(mod_loader_override) == TYPE_OBJECT and is_instance_valid(mod_loader_override)) else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
+	var clean_zid: String = target_zone_id.strip_edges().to_lower()
+	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(clean_zid, ml)
+	var target_scene: String = str(zdef.get("scene_path", "")).strip_edges()
+	if zdef.is_empty() or not bool(zdef.get("unlocked", false)) or target_scene.is_empty() or not ResourceLoader.exists(target_scene):
+		show_portal_notice("🔒 Khu vực này chưa mở khóa.")
+		return false
+	var resolved_spawn: String = spawn_point_id.strip_edges()
+	if resolved_spawn.is_empty():
+		resolved_spawn = WorldMapCatalogScript.get_default_spawn_for_zone(clean_zid, ml)
+	var travel_hrs: float = travel_hours_override if travel_hours_override >= 0.0 else WorldMapCatalogScript.get_travel_hours(current_zone_id, clean_zid, ml)
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	var cur_hour: float = float(dcm.get(&"current_hour")) if (dcm != null and &"current_hour" in dcm) else 7.0
+	if travel_hrs > 0.0 and WorldMapCatalogScript.would_trigger_curfew(cur_hour, travel_hrs):
+		var ckey: String = "%s:%s" % [clean_zid, resolved_spawn]
+		if _pending_portal_curfew_key != ckey:
+			_pending_portal_curfew_key = ckey
+			show_portal_notice("⚠ Sắp tới 03:00 AM! Tương tác lại để xác nhận rời quận (+%.1fh, sẽ ép ngủ qua ngày)." % travel_hrs)
+			return false
+	_pending_portal_curfew_key = ""
+	return perform_fast_travel(clean_zid, resolved_spawn, travel_hrs, ml)
+
+func perform_fast_travel(
+	zone_id: String,
+	spawn_point_id: String = "",
+	travel_hours_override: float = -1.0,
+	mod_loader_override: Node = null
+) -> bool:
+	var ml: Node = mod_loader_override if (mod_loader_override != null and typeof(mod_loader_override) == TYPE_OBJECT and is_instance_valid(mod_loader_override)) else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
 	var clean_zid: String = zone_id.strip_edges().to_lower()
-	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(clean_zid)
+	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(clean_zid, ml)
 	if zdef.is_empty() or not bool(zdef.get("unlocked", false)):
+		return false
+	var target_scene: String = str(zdef.get("scene_path", "")).strip_edges()
+	if clean_zid != current_zone_id and (target_scene.is_empty() or not ResourceLoader.exists(target_scene)):
 		return false
 	if phone_os != null and is_instance_valid(phone_os) and phone_os.is_open:
 		phone_os.toggle()
 	var resolved_spawn: String = spawn_point_id.strip_edges()
 	if resolved_spawn.is_empty():
-		resolved_spawn = WorldMapCatalogScript.get_default_spawn_for_zone(clean_zid)
+		resolved_spawn = WorldMapCatalogScript.get_default_spawn_for_zone(clean_zid, ml)
 
 	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 	var save_mgr := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 	var ztm := get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
 
-	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_zone_id, clean_zid)
+	var travel_hrs: float = travel_hours_override if travel_hours_override >= 0.0 else WorldMapCatalogScript.get_travel_hours(current_zone_id, clean_zid, ml)
 	if travel_hrs > 0.0 and dcm != null and dcm.has_method(&"advance_time"):
 		dcm.call(&"advance_time", travel_hrs)
 	if save_mgr != null and &"current_zone" in save_mgr:
@@ -1698,14 +1876,12 @@ func perform_fast_travel(zone_id: String, spawn_point_id: String = "") -> bool:
 			var sp_dict: Variant = ztm.get(&"spawn_points")
 			if sp_dict is Dictionary and (sp_dict as Dictionary).has(resolved_spawn):
 				var target_pos: Vector3 = (sp_dict as Dictionary)[resolved_spawn] as Vector3
-				if sensei.is_inside_tree():
-					sensei.global_position = target_pos
-				else:
-					sensei.position = target_pos
+				var has_yaw: bool = ztm.has_method(&"has_spawn_yaw") and bool(ztm.call(&"has_spawn_yaw", resolved_spawn))
+				var target_yaw: float = float(ztm.call(&"get_spawn_yaw", resolved_spawn)) if has_yaw else 0.0
+				_apply_spawn_transform(target_pos, has_yaw, target_yaw)
 		_sync_mouse_mode()
 		return true
 
-	var target_scene: String = str(zdef.get("scene_path", ""))
 	if ztm != null and ztm.has_method(&"transition_to"):
 		var ok: bool = bool(ztm.call(&"transition_to", target_scene, resolved_spawn, str(zdef.get("title", ""))))
 		_sync_mouse_mode()
@@ -1996,10 +2172,30 @@ func _connect_signals() -> void:
 	if mission_terminal != null and mission_terminal.has_signal(&"terminal_activated"):
 		if not mission_terminal.is_connected(&"terminal_activated", _on_mission_terminal_activated):
 			mission_terminal.connect(&"terminal_activated", _on_mission_terminal_activated)
+	_connected_stations.clear()
+	_connected_portals.clear()
+	var shittim_root: Node = shittim_chest.loaded_space_instance if (shittim_chest != null and is_instance_valid(shittim_chest)) else null
+	var disc_stack: Array[Node] = [self]
+	while not disc_stack.is_empty():
+		var cur: Node = disc_stack.pop_back()
+		if shittim_root != null and cur == shittim_root:
+			continue
+		if is_instance_of(cur, HubStationInteractableScript) and cur != angel24_clerk and cur != shiba_clerk:
+			if cur.has_signal(&"station_activated") and not cur.is_connected(&"station_activated", _on_station_activated):
+				cur.connect(&"station_activated", _on_station_activated)
+			_connected_stations.append(cur)
+		elif cur is DoorPortal:
+			var dp := cur as DoorPortal
+			dp.hub_controller = self
+			_connected_portals.append(dp)
+		for ch in cur.get_children():
+			disc_stack.append(ch)
 	for st in [shop_station, crafting_station, rest_sofa_station, bus_stop_station, abydos_taskboard_station]:
 		if st != null and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
 			if not st.is_connected(&"station_activated", _on_station_activated):
 				st.connect(&"station_activated", _on_station_activated)
+			if not _connected_stations.has(st):
+				_connected_stations.append(st)
 	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_signal(&"clerk_interacted"):
 		if not angel24_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
 			angel24_clerk.connect(&"clerk_interacted", _on_clerk_interacted)
@@ -2168,6 +2364,15 @@ func _disconnect_signals() -> void:
 	if mission_terminal != null and is_instance_valid(mission_terminal) and mission_terminal.has_signal(&"terminal_activated"):
 		if mission_terminal.is_connected(&"terminal_activated", _on_mission_terminal_activated):
 			mission_terminal.disconnect(&"terminal_activated", _on_mission_terminal_activated)
+	for st in _connected_stations:
+		if st != null and typeof(st) == TYPE_OBJECT and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
+			if st.is_connected(&"station_activated", _on_station_activated):
+				st.disconnect(&"station_activated", _on_station_activated)
+	_connected_stations.clear()
+	for dp_node in _connected_portals:
+		if dp_node != null and typeof(dp_node) == TYPE_OBJECT and is_instance_valid(dp_node) and dp_node is DoorPortal:
+			(dp_node as DoorPortal).hub_controller = null
+	_connected_portals.clear()
 	for st in [shop_station, crafting_station, rest_sofa_station, bus_stop_station, abydos_taskboard_station]:
 		if st != null and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
 			if st.is_connected(&"station_activated", _on_station_activated):

@@ -46,6 +46,7 @@ var current_hub_zone_id: String = "schale_building"
 var _selected_map_zone_id: String = "abydos_academy"
 var _pending_curfew_confirm_key: String = ""
 var _map_ui_built: bool = false
+var _map_zone_signature: String = ""
 var _pin_buttons: Dictionary = {}
 var _selected_strikers: Array[String] = ["hoshino", "shiroko", "serika", "hanae"]
 var _selected_specials: Array[String] = ["hibiki", "serina"]
@@ -141,7 +142,7 @@ func refresh_live_panels(day_cycle_override: Node = null, save_mgr_override: Nod
 	_refresh_missions_panel(dcm, save_mgr, mod_loader)
 	_refresh_inventory_panel(save_mgr)
 	_refresh_contacts_panel(save_mgr, mod_loader)
-	_refresh_map_panel(dcm)
+	_refresh_map_panel(dcm, mod_loader)
 	refresh_bgm_panel()
 
 func _wire_static_tablet_buttons() -> void:
@@ -767,7 +768,24 @@ func refresh_bgm_panel(audio_override: Node = null) -> void:
 		btn.pressed.connect(func() -> void: select_bgm_track(cap_tid), CONNECT_DEFERRED)
 		mod_box.add_child(btn)
 
-func set_current_hub_zone(zone_id: String) -> void:
+func _resolve_map_mod_loader(mod_loader_override: Node = null) -> Node:
+	if mod_loader_override != null and typeof(mod_loader_override) == TYPE_OBJECT and is_instance_valid(mod_loader_override):
+		return mod_loader_override
+	if is_inside_tree():
+		return get_node_or_null("/root/ModLoader")
+	var loop := Engine.get_main_loop() as SceneTree
+	if loop != null and loop.root != null:
+		return loop.root.get_node_or_null("ModLoader")
+	return null
+
+func _compute_map_zone_signature(zones: Array[Dictionary]) -> String:
+	var parts: PackedStringArray = []
+	for z in zones:
+		var pp: Vector2 = z.get("pin_position", Vector2(0.5, 0.5)) as Vector2
+		parts.append("%s:%s:%.3f,%.3f" % [str(z.get("zone_id", "")), str(z.get("title", "")), pp.x, pp.y])
+	return "|".join(parts)
+
+func set_current_hub_zone(zone_id: String, mod_loader_override: Node = null) -> void:
 	var clean_id: String = zone_id.strip_edges().to_lower()
 	if clean_id.is_empty():
 		return
@@ -775,17 +793,18 @@ func set_current_hub_zone(zone_id: String) -> void:
 	_pending_curfew_confirm_key = ""
 	if _selected_map_zone_id.is_empty() or _selected_map_zone_id == current_hub_zone_id:
 		_selected_map_zone_id = "abydos_academy" if current_hub_zone_id != "abydos_academy" else "schale_building"
-	_refresh_map_panel()
+	_refresh_map_panel(null, mod_loader_override)
 
-func select_map_zone(zone_id: String, dcm_override: Node = null) -> void:
+func select_map_zone(zone_id: String, dcm_override: Node = null, mod_loader_override: Node = null) -> void:
+	var ml: Node = _resolve_map_mod_loader(mod_loader_override)
 	var clean_id: String = zone_id.strip_edges().to_lower()
-	if WorldMapCatalogScript.get_zone_def(clean_id).is_empty():
+	if WorldMapCatalogScript.get_zone_def(clean_id, ml).is_empty():
 		return
 	_selected_map_zone_id = clean_id
 	_pending_curfew_confirm_key = ""
-	_refresh_map_panel(dcm_override)
+	_refresh_map_panel(dcm_override, ml)
 
-func _build_map_ui() -> void:
+func _build_map_ui(mod_loader_override: Node = null) -> void:
 	if _map_ui_built:
 		return
 	var map_panel := find_child("MapPanel", true, false) as Control
@@ -829,7 +848,10 @@ func _build_map_ui() -> void:
 	])
 	canvas.add_child(rail)
 
-	for zdef in WorldMapCatalogScript.get_all_zones():
+	var ml: Node = _resolve_map_mod_loader(mod_loader_override)
+	var map_zones: Array[Dictionary] = WorldMapCatalogScript.get_world_map_zones(ml)
+	_map_zone_signature = _compute_map_zone_signature(map_zones)
+	for zdef in map_zones:
 		var zid: String = str(zdef.get("zone_id", ""))
 		var ztitle: String = str(zdef.get("title", zid))
 		var pin_pos: Vector2 = zdef.get("pin_position", Vector2(0.5, 0.5)) as Vector2
@@ -851,23 +873,27 @@ func _build_map_ui() -> void:
 		canvas.add_child(btn)
 		_pin_buttons[zid] = btn
 
-func _refresh_map_panel(dcm_override: Node = null) -> void:
-	if not _map_ui_built:
-		_build_map_ui()
+func _refresh_map_panel(dcm_override: Node = null, mod_loader_override: Node = null) -> void:
+	var ml: Node = _resolve_map_mod_loader(mod_loader_override)
+	var map_zones: Array[Dictionary] = WorldMapCatalogScript.get_world_map_zones(ml)
+	var cur_sig: String = _compute_map_zone_signature(map_zones)
+	if not _map_ui_built or cur_sig != _map_zone_signature:
+		_map_ui_built = false
+		_build_map_ui(ml)
 
 	var dcm: Node = dcm_override if dcm_override != null else (get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null)
 	var cur_hour: float = float(dcm.get(&"current_hour")) if (dcm != null and &"current_hour" in dcm) else 7.0
 
-	var sel_def: Dictionary = WorldMapCatalogScript.get_zone_def(_selected_map_zone_id)
+	var sel_def: Dictionary = WorldMapCatalogScript.get_zone_def(_selected_map_zone_id, ml)
 	if sel_def.is_empty():
 		_selected_map_zone_id = "abydos_academy" if current_hub_zone_id != "abydos_academy" else "schale_building"
-		sel_def = WorldMapCatalogScript.get_zone_def(_selected_map_zone_id)
+		sel_def = WorldMapCatalogScript.get_zone_def(_selected_map_zone_id, ml)
 
 	for zid in _pin_buttons.keys():
 		var pbtn := _pin_buttons[zid] as Button
 		if pbtn == null or not is_instance_valid(pbtn):
 			continue
-		var zd: Dictionary = WorldMapCatalogScript.get_zone_def(zid)
+		var zd: Dictionary = WorldMapCatalogScript.get_zone_def(zid, ml)
 		var is_unlocked: bool = bool(zd.get("unlocked", false))
 		var is_here: bool = (zid == current_hub_zone_id)
 		var is_sel: bool = (zid == _selected_map_zone_id)
@@ -887,7 +913,7 @@ func _refresh_map_panel(dcm_override: Node = null) -> void:
 		pbtn.modulate = Color(1.0, 1.0, 1.0, 1.0) if is_unlocked else Color(0.68, 0.72, 0.78, 0.90)
 
 	var is_unlocked: bool = bool(sel_def.get("unlocked", false))
-	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_hub_zone_id, _selected_map_zone_id)
+	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_hub_zone_id, _selected_map_zone_id, ml)
 	var curfew_hit: bool = is_unlocked and WorldMapCatalogScript.would_trigger_curfew(cur_hour, travel_hrs)
 
 	var name_lbl := find_child("MapZoneNameLabel", true, false) as Label
@@ -897,7 +923,7 @@ func _refresh_map_panel(dcm_override: Node = null) -> void:
 
 	var dist_lbl := find_child("MapDistrictBadgeLabel", true, false) as Label
 	if dist_lbl != null:
-		var state_txt: String = "Đã mở khóa" if is_unlocked else "Khóa (Dự kiến Phase 5B)"
+		var state_txt: String = "Đã mở khóa" if is_unlocked else ("Thiếu scene (.tscn)" if bool(sel_def.get("scene_missing", false)) else "Khóa (Dự kiến Phase 5B)")
 		dist_lbl.text = "%s • %s" % [str(sel_def.get("district_name", "")), state_txt]
 		dist_lbl.modulate = Color(0.08, 0.45, 0.72) if is_unlocked else Color(0.55, 0.40, 0.25)
 
@@ -925,7 +951,7 @@ func _refresh_map_panel(dcm_override: Node = null) -> void:
 				warn_lbl.text = "⚠ CẢNH BÁO GIỚI NGHIÊM 03:00 AM! Bấm lại điểm dừng để xác nhận di chuyển (sẽ ép ngủ qua hôm sau, 70% AP)!"
 				warn_lbl.modulate = Color(0.88, 0.18, 0.16)
 			else:
-				warn_lbl.text = "⚠ Sắp tới 03:00 AM — Đi xe buýt (+0.5h) sẽ kích hoạt giới nghiêm ngủ gục!"
+				warn_lbl.text = "⚠ Sắp tới 03:00 AM — Đi xe buýt (+%.1fh) sẽ kích hoạt giới nghiêm ngủ gục!" % travel_hrs
 				warn_lbl.modulate = Color(0.82, 0.45, 0.05)
 		else:
 			warn_lbl.visible = false
@@ -943,7 +969,7 @@ func _refresh_map_panel(dcm_override: Node = null) -> void:
 		spawn_box.add_child(locked_lbl)
 		return
 
-	var spawns: Array[Dictionary] = WorldMapCatalogScript.get_spawn_points_for_zone(_selected_map_zone_id)
+	var spawns: Array[Dictionary] = WorldMapCatalogScript.get_spawn_points_for_zone(_selected_map_zone_id, ml)
 	for sp in spawns:
 		var sid: String = str(sp.get("id", "default"))
 		var slabel: String = str(sp.get("label", sid))
@@ -955,32 +981,33 @@ func _refresh_map_panel(dcm_override: Node = null) -> void:
 		sbtn.custom_minimum_size = Vector2(0, 36)
 		sbtn.clip_text = true
 		sbtn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var tag_cost: String = "0.0h" if travel_hrs <= 0.0 else "+0.5h"
+		var tag_cost: String = "0.0h" if travel_hrs <= 0.0 else "+%.1fh" % travel_hrs
 		sbtn.text = "🚌 %s (%s)" % [slabel, tag_cost]
 		var cap_zid: String = _selected_map_zone_id
 		var cap_sid: String = sid
 		sbtn.pressed.connect(func() -> void: request_fast_travel(cap_zid, cap_sid), CONNECT_DEFERRED)
 		spawn_box.add_child(sbtn)
 
-func request_fast_travel(zone_id: String, spawn_point_id: String = "", dcm_override: Node = null) -> bool:
+func request_fast_travel(zone_id: String, spawn_point_id: String = "", dcm_override: Node = null, mod_loader_override: Node = null) -> bool:
+	var ml: Node = _resolve_map_mod_loader(mod_loader_override)
 	var clean_zid: String = zone_id.strip_edges().to_lower()
-	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(clean_zid)
+	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(clean_zid, ml)
 	if zdef.is_empty() or not bool(zdef.get("unlocked", false)):
 		return false
 	var resolved_spawn: String = spawn_point_id.strip_edges()
 	if resolved_spawn.is_empty():
-		resolved_spawn = WorldMapCatalogScript.get_default_spawn_for_zone(clean_zid)
+		resolved_spawn = WorldMapCatalogScript.get_default_spawn_for_zone(clean_zid, ml)
 
 	var dcm: Node = dcm_override if dcm_override != null else (get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null)
 	var cur_hour: float = float(dcm.get(&"current_hour")) if (dcm != null and &"current_hour" in dcm) else 7.0
-	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_hub_zone_id, clean_zid)
+	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_hub_zone_id, clean_zid, ml)
 
 	if travel_hrs > 0.0 and WorldMapCatalogScript.would_trigger_curfew(cur_hour, travel_hrs):
 		var confirm_key: String = "%s:%s" % [clean_zid, resolved_spawn]
 		if _pending_curfew_confirm_key != confirm_key:
 			_pending_curfew_confirm_key = confirm_key
 			_selected_map_zone_id = clean_zid
-			_refresh_map_panel(dcm)
+			_refresh_map_panel(dcm, ml)
 			return false
 
 	_pending_curfew_confirm_key = ""

@@ -423,6 +423,28 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 4.5)
 [node name="Spawn_abydos_clubroom" type="Marker3D" parent="SpawnPoints"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -9.2)
 
+[node name="VisitorSpots" type="Node3D" parent="."]
+
+[node name="Spot_01" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-2.8, 0, -9.8)
+rotation = Vector3(0, 2.19105, 0)
+
+[node name="Spot_02" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(2.8, 0, -9.8)
+rotation = Vector3(0, -2.19105, 0)
+
+[node name="Spot_03" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.4, 0, -14)
+rotation = Vector3(0, 0.99647, 0)
+
+[node name="Spot_04" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.6, 0, 3.2)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="Spot_05" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(3.6, 0, 3.2)
+rotation = Vector3(0, -1.5708, 0)
+
 [node name="Sensei" parent="." instance=ExtResource("2_sensei")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.1, 17.6)
 

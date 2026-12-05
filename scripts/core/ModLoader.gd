@@ -23,6 +23,7 @@ const RESERVED_ROOT_SUBDIRS: Array[String] = [
 	"students",
 	"packages",
 	"furniture",
+	"zones",
 	"models",
 	"skins",
 	"audio",
@@ -35,6 +36,7 @@ var event_bus: Node = null
 var loaded_mods: Array[Dictionary] = []
 var loaded_students: Dictionary = {}
 var loaded_furniture: Dictionary = {}
+var loaded_zones: Dictionary = {}
 var loaded_student_extras: Dictionary = {}
 var mod_conflicts: Array[Dictionary] = []
 var mod_errors: Array[Dictionary] = []
@@ -42,6 +44,7 @@ var _mod_enabled_states: Dictionary = {}
 var _mounted_pcks: Dictionary = {}
 var _student_owners: Dictionary = {}
 var _furniture_owners: Dictionary = {}
+var _zone_owners: Dictionary = {}
 var _seen_mod_ids: Dictionary = {}
 
 func _init() -> void:
@@ -61,11 +64,13 @@ func scan_and_load_mods() -> Array[Dictionary]:
 	loaded_mods.clear()
 	loaded_students.clear()
 	loaded_furniture.clear()
+	loaded_zones.clear()
 	loaded_student_extras.clear()
 	mod_conflicts.clear()
 	mod_errors.clear()
 	_student_owners.clear()
 	_furniture_owners.clear()
+	_zone_owners.clear()
 	_seen_mod_ids.clear()
 
 	if mod_root_dir.is_empty():
@@ -232,6 +237,9 @@ func get_mod_errors() -> Array[Dictionary]:
 func get_loaded_furniture() -> Dictionary:
 	return loaded_furniture.duplicate(true)
 
+func get_loaded_zones() -> Dictionary:
+	return loaded_zones.duplicate(true)
+
 func get_student_extra(student_id: String) -> Dictionary:
 	var val: Variant = loaded_student_extras.get(student_id, {})
 	return (val as Dictionary).duplicate(true) if val is Dictionary else {}
@@ -307,6 +315,7 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 		"enabled": enabled,
 		"students": [],
 		"furniture": [],
+		"zones": [],
 		"packages": [],
 		"bgm_dirs": [],
 		"errors": mod_local_errors,
@@ -414,6 +423,51 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 					loaded_furniture[fid] = f_entry
 					loaded_furniture_ids.append(fid)
 
+	var loaded_zone_ids: Array[String] = []
+	var zones_dir: String = mod_dir.path_join("zones")
+	if DirAccess.dir_exists_absolute(zones_dir):
+		var zdir := DirAccess.open(zones_dir)
+		if zdir != null:
+			var z_files: PackedStringArray = zdir.get_files()
+			z_files.sort()
+			for z_name in z_files:
+				if z_name.to_lower().ends_with(".json"):
+					var raw_z_json: String = _read_text_file(zones_dir.path_join(z_name))
+					var parsed_z: Variant = _parse_json_dict(raw_z_json)
+					if not (parsed_z is Dictionary):
+						var z_err := {
+							"mod_id": mod_id,
+							"file": "zones/%s" % z_name,
+							"reason": "JSON khu vực không hợp lệ (không phải JSON Object)",
+						}
+						mod_errors.append(z_err)
+						mod_local_errors.append(z_err)
+						continue
+					var val_res: Dictionary = _parse_and_validate_zone_dict(parsed_z as Dictionary, mod_id, mod_dir)
+					if not bool(val_res.get("ok", false)):
+						var z_verr := {
+							"mod_id": mod_id,
+							"file": "zones/%s" % z_name,
+							"reason": str(val_res.get("error", "JSON khu vực sai kiểu dữ liệu")),
+						}
+						mod_errors.append(z_verr)
+						mod_local_errors.append(z_verr)
+						continue
+					var z_entry: Dictionary = val_res.get("data", {}) as Dictionary
+					var zid: String = str(z_entry.get("zone_id", ""))
+					if _zone_owners.has(zid):
+						var z_conf := {
+							"type": "ZONE_ID_OVERRIDE",
+							"id": zid,
+							"existing_mod": str(_zone_owners[zid]),
+							"overriding_mod": mod_id,
+						}
+						mod_conflicts.append(z_conf)
+						mod_local_conflicts.append(z_conf)
+					_zone_owners[zid] = mod_id
+					loaded_zones[zid] = z_entry
+					loaded_zone_ids.append(zid)
+
 	var bgm_dirs: Array[String] = []
 	var mod_bgm_dir: String = mod_dir.path_join("audio/bgm")
 	if DirAccess.dir_exists_absolute(mod_bgm_dir):
@@ -421,6 +475,7 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 
 	mod_meta["students"] = loaded_student_ids
 	mod_meta["furniture"] = loaded_furniture_ids
+	mod_meta["zones"] = loaded_zone_ids
 	mod_meta["packages"] = loaded_packages
 	mod_meta["bgm_dirs"] = bgm_dirs
 	mod_meta["errors"] = mod_local_errors
@@ -502,6 +557,138 @@ func _normalize_furniture_dict(raw: Dictionary, mod_id: String, mod_dir: String)
 		"is_mod": true,
 	}
 
+func _parse_and_validate_zone_dict(raw: Dictionary, mod_id: String, mod_dir: String) -> Dictionary:
+	if not raw.has("zone_id") or not (raw["zone_id"] is String):
+		return {"ok": false, "data": {}, "error": "Thiếu trường chuỗi 'zone_id'"}
+	var zid: String = str(raw["zone_id"]).strip_edges().to_lower()
+	if zid.is_empty():
+		return {"ok": false, "data": {}, "error": "Trường 'zone_id' không được để trống"}
+
+	var out: Dictionary = {
+		"zone_id": zid,
+		"mod_id": mod_id,
+		"is_mod": true,
+	}
+
+	var str_keys: Array[String] = [
+		"district_id", "district_name", "school_id", "zone_kind",
+		"parent_zone_id", "title", "subtitle", "scene_path",
+		"default_spawn_id", "bgm_track",
+	]
+	for sk in str_keys:
+		if raw.has(sk):
+			if not (raw[sk] is String):
+				return {"ok": false, "data": {}, "error": "Trường '%s' phải là chuỗi String" % sk}
+			var sval: String = str(raw[sk]).strip_edges()
+			if sk == "district_id" or sk == "school_id":
+				sval = sval.to_upper()
+			elif sk == "zone_kind":
+				sval = sval.to_upper()
+				if not sval.is_empty() and not (sval in ["OFFICE", "ACADEMY", "SUB_ZONE"]):
+					return {"ok": false, "data": {}, "error": "Trường 'zone_kind' không hợp lệ: %s" % sval}
+			elif sk == "parent_zone_id":
+				sval = sval.to_lower()
+			elif sk == "scene_path":
+				if not sval.is_empty() and sval.is_relative_path() and not sval.begins_with("res://") and not sval.begins_with("user://"):
+					var local_sc: String = mod_dir.path_join(sval)
+					if FileAccess.file_exists(local_sc):
+						sval = local_sc
+			out[sk] = sval
+
+	for bk in ["unlocked", "is_office_zone", "show_on_world_map"]:
+		if raw.has(bk):
+			if not (raw[bk] is bool):
+				return {"ok": false, "data": {}, "error": "Trường '%s' phải là kiểu boolean" % bk}
+			out[bk] = bool(raw[bk])
+
+	for ik in ["max_active_students_cap", "default_comfort_fallback"]:
+		if raw.has(ik):
+			var iv: Variant = raw[ik]
+			if not (iv is int or iv is float):
+				return {"ok": false, "data": {}, "error": "Trường '%s' phải là số nguyên" % ik}
+			out[ik] = int(iv)
+
+	if raw.has("travel_hours_cross_district"):
+		var tv: Variant = raw["travel_hours_cross_district"]
+		if not (tv is int or tv is float):
+			return {"ok": false, "data": {}, "error": "Trường 'travel_hours_cross_district' phải là số"}
+		out["travel_hours_cross_district"] = maxf(0.0, float(tv))
+
+	if raw.has("pin_position"):
+		var pv: Variant = raw["pin_position"]
+		if pv is Vector2:
+			var pv2 := pv as Vector2
+			out["pin_position"] = Vector2(clampf(pv2.x, 0.0, 1.0), clampf(pv2.y, 0.0, 1.0))
+		elif pv is Array and (pv as Array).size() >= 2:
+			var parr := pv as Array
+			if not ((parr[0] is int or parr[0] is float) and (parr[1] is int or parr[1] is float)):
+				return {"ok": false, "data": {}, "error": "Trường 'pin_position' mảng phải chứa 2 số [x, y]"}
+			out["pin_position"] = Vector2(clampf(float(parr[0]), 0.0, 1.0), clampf(float(parr[1]), 0.0, 1.0))
+		elif pv is Dictionary and (pv as Dictionary).has("x") and (pv as Dictionary).has("y"):
+			var pdict := pv as Dictionary
+			if not ((pdict["x"] is int or pdict["x"] is float) and (pdict["y"] is int or pdict["y"] is float)):
+				return {"ok": false, "data": {}, "error": "Trường 'pin_position' object x/y phải là số"}
+			out["pin_position"] = Vector2(clampf(float(pdict["x"]), 0.0, 1.0), clampf(float(pdict["y"]), 0.0, 1.0))
+		else:
+			return {"ok": false, "data": {}, "error": "Trường 'pin_position' không đúng định dạng [x, y]"}
+
+	if raw.has("accent_color"):
+		var cv: Variant = raw["accent_color"]
+		if cv is Color:
+			out["accent_color"] = cv
+		elif cv is String:
+			var cs: String = str(cv).strip_edges()
+			if not Color.html_is_valid(cs):
+				return {"ok": false, "data": {}, "error": "Chuỗi màu 'accent_color' không hợp lệ: %s" % cs}
+			out["accent_color"] = Color.html(cs)
+		elif cv is Array and (cv as Array).size() >= 3:
+			var carr := cv as Array
+			for idx in range(mini(4, carr.size())):
+				if not (carr[idx] is int or carr[idx] is float):
+					return {"ok": false, "data": {}, "error": "Mảng màu 'accent_color' phải chứa các số"}
+			var alpha_v: float = float(carr[3]) if carr.size() >= 4 else 1.0
+			out["accent_color"] = Color(float(carr[0]), float(carr[1]), float(carr[2]), alpha_v)
+		else:
+			return {"ok": false, "data": {}, "error": "Trường 'accent_color' phải là hex '#RRGGBB' hoặc mảng RGBA"}
+
+	if raw.has("spawn_points"):
+		var spv: Variant = raw["spawn_points"]
+		if not (spv is Array):
+			return {"ok": false, "data": {}, "error": "Trường 'spawn_points' phải là mảng Array"}
+		var clean_spawns: Array[Dictionary] = []
+		for item in (spv as Array):
+			if not (item is Dictionary):
+				return {"ok": false, "data": {}, "error": "Mỗi phần tử 'spawn_points' phải là Dictionary"}
+			var sp_dict := item as Dictionary
+			if not sp_dict.has("id") or not (sp_dict["id"] is String):
+				return {"ok": false, "data": {}, "error": "Mỗi điểm spawn trong 'spawn_points' phải có trường 'id' String"}
+			var sp_id: String = str(sp_dict["id"]).strip_edges()
+			if sp_id.is_empty():
+				return {"ok": false, "data": {}, "error": "Điểm spawn trong 'spawn_points' có 'id' rỗng"}
+			if sp_dict.has("label") and not (sp_dict["label"] is String):
+				return {"ok": false, "data": {}, "error": "Trường 'label' của spawn_point '%s' phải là String" % sp_id}
+			clean_spawns.append({
+				"id": sp_id,
+				"label": str(sp_dict.get("label", sp_id)),
+			})
+		out["spawn_points"] = clean_spawns
+
+	for ak in ["unlock_students_on_visit", "shop_ids", "exclusive_item_ids", "daily_pickup_ids"]:
+		if raw.has(ak):
+			var av: Variant = raw[ak]
+			if not (av is Array):
+				return {"ok": false, "data": {}, "error": "Trường '%s' phải là mảng chuỗi Array" % ak}
+			var clean_arr: Array[String] = []
+			for elem in (av as Array):
+				if not (elem is String):
+					return {"ok": false, "data": {}, "error": "Mọi phần tử trong '%s' phải là String" % ak}
+				var se: String = str(elem).strip_edges()
+				if not se.is_empty():
+					clean_arr.append(se)
+			out[ak] = clean_arr
+
+	return {"ok": true, "data": out, "error": ""}
+
 func _load_pcks_in_dir(dir_path: String) -> Array[String]:
 	var loaded: Array[String] = []
 	var dir := DirAccess.open(dir_path)
@@ -521,6 +708,7 @@ func _has_mod_contents(dir_path: String) -> bool:
 		FileAccess.file_exists(dir_path.path_join("mod_info.json"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("students"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("furniture"))
+		or DirAccess.dir_exists_absolute(dir_path.path_join("zones"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("audio/bgm"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("packages"))
 	)

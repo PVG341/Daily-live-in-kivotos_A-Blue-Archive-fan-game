@@ -2,9 +2,8 @@
 class_name MainMenuController
 extends Control
 
+const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
 const HUB_BUILDING_SCENE: String = "res://scenes/hub/zones/schale_building.tscn"
-const HUB_OFFICE_SCENE: String = "res://scenes/hub/zones/schale_office.tscn"
-const HUB_ABYDOS_SCENE: String = "res://scenes/hub/zones/abydos_academy.tscn"
 
 var save_manager: Node = null
 var mod_loader: Node = null
@@ -94,11 +93,8 @@ func refresh_menu_state() -> void:
 			var day_val: int = int(summary.get("day", 1))
 			var credits_val: int = int(summary.get("credits", 0))
 			var zraw: String = str(summary.get("zone", "")).strip_edges().to_lower()
-			var zone_str: String = "Tòa nhà Schale"
-			if zraw == "schale_office":
-				zone_str = "Văn phòng Sensei"
-			elif zraw == "abydos_academy":
-				zone_str = "Học viện Abydos"
+			var zresolved: Dictionary = resolve_zone_target_for_save(zraw)
+			var zone_str: String = str(zresolved.get("title", "Tòa nhà Schale Chính"))
 			var slot_name: String = "Auto-Save (Slot 0)" if latest_slot == 0 else "Slot %d" % latest_slot
 			_continue_info_lbl.text = "Bản lưu mới nhất: %s • Ngày %d • %d Credits • %s" % [
 				slot_name, day_val, credits_val, zone_str
@@ -145,7 +141,11 @@ func start_new_game() -> void:
 	var sm := _get_save_manager()
 	if sm != null and sm.has_method(&"reset_to_new_game"):
 		sm.call(&"reset_to_new_game")
-	_transition_to_scene(HUB_BUILDING_SCENE)
+	var start_zone: Dictionary = resolve_zone_target_for_save("schale_building")
+	var target: String = str(start_zone.get("scene_path", HUB_BUILDING_SCENE))
+	var spawn_id: String = str(start_zone.get("default_spawn_id", "default"))
+	var zone_title: String = str(start_zone.get("title", ""))
+	_transition_to_scene(target, spawn_id, zone_title)
 
 func _on_continue_pressed() -> void:
 	continue_latest_save()
@@ -204,23 +204,26 @@ func _on_mods_reloaded() -> void:
 func _on_disclaimer_accepted() -> void:
 	refresh_menu_state()
 
+func resolve_zone_target_for_save(zone_id: String) -> Dictionary:
+	return WorldMapCatalogScript.resolve_zone_or_fallback(zone_id, _get_mod_loader())
+
 func _enter_hub_for_current_zone() -> void:
 	var sm := _get_save_manager()
 	var zone_id: String = str(sm.get(&"current_zone")) if (sm != null and &"current_zone" in sm) else "schale_building"
-	var zclean: String = zone_id.strip_edges().to_lower()
-	var target: String = HUB_BUILDING_SCENE
-	if zclean == "schale_office":
-		target = HUB_OFFICE_SCENE
-	elif zclean == "abydos_academy":
-		target = HUB_ABYDOS_SCENE
-	_transition_to_scene(target)
+	var resolved: Dictionary = resolve_zone_target_for_save(zone_id)
+	var target: String = str(resolved.get("scene_path", HUB_BUILDING_SCENE))
+	var spawn_id: String = str(resolved.get("default_spawn_id", "default"))
+	var zone_title: String = str(resolved.get("title", ""))
+	if bool(resolved.get("was_fallback", false)) and sm != null and &"current_zone" in sm:
+		sm.set(&"current_zone", str(resolved.get("zone_id", "schale_building")))
+	_transition_to_scene(target, spawn_id, zone_title)
 
-func _transition_to_scene(scene_path: String) -> void:
+func _transition_to_scene(scene_path: String, spawn_id: String = "default", zone_title: String = "") -> void:
 	if not is_inside_tree():
 		return
 	var ztm := get_node_or_null("/root/ZoneTransitionManager")
 	if ztm != null and ztm.has_method(&"transition_to"):
-		ztm.call(&"transition_to", scene_path, "default")
+		ztm.call(&"transition_to", scene_path, spawn_id, zone_title)
 	elif ResourceLoader.exists(scene_path):
 		get_tree().change_scene_to_file(scene_path)
 

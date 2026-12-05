@@ -73,12 +73,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 3)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 1, 0)
 script = ExtResource("3_portal")
 target_scene_path = "res://scenes/hub/zones/schale_office.tscn"
+target_zone_id = "schale_office"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Portal" unique_id=1681844964]
 shape = SubResource("BoxShape3D_673w0")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Portal" unique_id=312387239]
 mesh = SubResource("BoxMesh_x8buy")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="Spawn_default" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(0, 0.1, 3)
 
 [node name="ShittimChestSpaceManager" type="Node" parent="." unique_id=1918744091]
 script = ExtResource("4_shittim")
