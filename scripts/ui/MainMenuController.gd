@@ -4,6 +4,7 @@ extends Control
 
 const HUB_BUILDING_SCENE: String = "res://scenes/hub/zones/schale_building.tscn"
 const HUB_OFFICE_SCENE: String = "res://scenes/hub/zones/schale_office.tscn"
+const HUB_ABYDOS_SCENE: String = "res://scenes/hub/zones/abydos_academy.tscn"
 
 var save_manager: Node = null
 var mod_loader: Node = null
@@ -92,7 +93,12 @@ func refresh_menu_state() -> void:
 		if latest_slot >= 0 and not summary.is_empty():
 			var day_val: int = int(summary.get("day", 1))
 			var credits_val: int = int(summary.get("credits", 0))
-			var zone_str: String = "Văn phòng Sensei" if str(summary.get("zone", "")) == "schale_office" else "Tòa nhà Schale"
+			var zraw: String = str(summary.get("zone", "")).strip_edges().to_lower()
+			var zone_str: String = "Tòa nhà Schale"
+			if zraw == "schale_office":
+				zone_str = "Văn phòng Sensei"
+			elif zraw == "abydos_academy":
+				zone_str = "Học viện Abydos"
 			var slot_name: String = "Auto-Save (Slot 0)" if latest_slot == 0 else "Slot %d" % latest_slot
 			_continue_info_lbl.text = "Bản lưu mới nhất: %s • Ngày %d • %d Credits • %s" % [
 				slot_name, day_val, credits_val, zone_str
@@ -201,7 +207,12 @@ func _on_disclaimer_accepted() -> void:
 func _enter_hub_for_current_zone() -> void:
 	var sm := _get_save_manager()
 	var zone_id: String = str(sm.get(&"current_zone")) if (sm != null and &"current_zone" in sm) else "schale_building"
-	var target: String = HUB_OFFICE_SCENE if zone_id.strip_edges().to_lower() == "schale_office" else HUB_BUILDING_SCENE
+	var zclean: String = zone_id.strip_edges().to_lower()
+	var target: String = HUB_BUILDING_SCENE
+	if zclean == "schale_office":
+		target = HUB_OFFICE_SCENE
+	elif zclean == "abydos_academy":
+		target = HUB_ABYDOS_SCENE
 	_transition_to_scene(target)
 
 func _transition_to_scene(scene_path: String) -> void:

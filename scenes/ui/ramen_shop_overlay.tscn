@@ -1,0 +1,123 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/RamenShopOverlay.gd" id="1_ramen"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+[ext_resource type="Shader" path="res://shaders/ui_halftone_tech.gdshader" id="3_halftone"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ramen_bg"]
+shader = ExtResource("3_halftone")
+shader_parameter/base_color = Color(0.953, 0.976, 0.996, 0.99)
+shader_parameter/dot_color = Color(0.92, 0.48, 0.14, 0.12)
+shader_parameter/stripe_color = Color(0.92, 0.48, 0.14, 0.06)
+shader_parameter/dot_spacing = 18.0
+shader_parameter/dot_radius = 2.0
+
+[node name="RamenShopOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_ramen")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.16, 0.65)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RamenPanel" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(900, 540)
+layout_mode = 2
+
+[node name="TechBg" type="ColorRect" parent="CenterContainer/RamenPanel"]
+show_behind_parent = true
+material = SubResource("ShaderMaterial_ramen_bg")
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/RamenPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/RamenPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="RamenTitleLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SchaleTitleLabel"
+text = "SHIBA SEKI RAMEN  //  QUÁN MÌ SA MẠC ABYDOS"
+
+[node name="RamenCreditsLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.45, 0.05, 1)
+theme_override_font_size = 17
+text = "Số dư: 0 Credits  •  AP: 100/100"
+
+[node name="CloseRamenButton" type="Button" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderRow"]
+custom_minimum_size = Vector2(110, 36)
+layout_mode = 2
+text = "[ESC] Đóng"
+
+[node name="DineInPanel" type="PanelContainer" parent="CenterContainer/RamenPanel/VBoxContainer"]
+layout_mode = 2
+
+[node name="DineInVBox" type="VBoxContainer" parent="CenterContainer/RamenPanel/VBoxContainer/DineInPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DineInTitleLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/DineInPanel/DineInVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "🍜 Ăn Ramen tại quầy cùng Học sinh Abydos (+Dining Buff 1 trận & +Bond EXP)"
+
+[node name="DailyApHintLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/DineInPanel/DineInVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "✦ Ưu đãi hôm nay: +15 AP ngay khi ăn tại quầy! (280 Cr)"
+
+[node name="CompanionButtonsBox" type="HBoxContainer" parent="CenterContainer/RamenPanel/VBoxContainer/DineInPanel/DineInVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OrderDineInButton" type="Button" parent="CenterContainer/RamenPanel/VBoxContainer/DineInPanel/DineInVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "🍜 Ăn Ramen Chashu cùng Serika — 280 Credits"
+
+[node name="TakeoutTitleLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "🥡 Mua mang về (Vào Kho Tablet)"
+
+[node name="TakeoutScroll" type="ScrollContainer" parent="CenterContainer/RamenPanel/VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="TakeoutItemsBox" type="VBoxContainer" parent="CenterContainer/RamenPanel/VBoxContainer/TakeoutScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="RamenStatusLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer"]
+layout_mode = 2
+text = "Mời Sensei dùng bữa cùng học sinh hoặc mua mì mang về!"
+autowrap_mode = 3

@@ -26,6 +26,9 @@ var is_alive: bool = true
 var is_holding_fire: bool = false
 var is_aoe_attacker: bool = false
 var basic_aoe_radius: float = 2.6
+var temp_atk_mult: float = 1.0
+var temp_def_mult: float = 1.0
+var temp_buff_remaining: float = 0.0
 
 var has_player_order: bool = false
 var current_order_type: String = ""
@@ -50,6 +53,9 @@ func setup(data: StudentData) -> void:
 	attack_range = data.attack_range
 	is_alive = true
 	is_holding_fire = false
+	temp_atk_mult = 1.0
+	temp_def_mult = 1.0
+	temp_buff_remaining = 0.0
 	has_player_order = false
 	current_order_type = ""
 	order_target_position = Vector3.ZERO
@@ -104,9 +110,29 @@ func take_damage(amount: int, _source: Object = null) -> int:
 func take_raw_hit(attacker_atk: int, active_buffs: Array = [], source: Object = null) -> int:
 	if not is_alive:
 		return 0
-	var raw_dmg: int = damage_resolver.calculate_damage_raw(attacker_atk, def)
+	var raw_dmg: int = damage_resolver.calculate_damage_raw(attacker_atk, get_effective_def())
 	var final_dmg: int = damage_resolver.apply_buff_modifiers(raw_dmg, active_buffs)
 	return take_damage(final_dmg, source)
+
+func apply_temporary_buff(p_atk_mult: float, p_def_mult: float, duration: float) -> void:
+	temp_atk_mult = maxf(temp_atk_mult, maxf(1.0, p_atk_mult))
+	temp_def_mult = maxf(temp_def_mult, maxf(1.0, p_def_mult))
+	temp_buff_remaining = maxf(temp_buff_remaining, maxf(0.5, duration))
+
+func tick_temporary_buff(delta: float) -> void:
+	if temp_buff_remaining <= 0.0:
+		return
+	temp_buff_remaining -= maxf(0.0, delta)
+	if temp_buff_remaining <= 0.0:
+		temp_atk_mult = 1.0
+		temp_def_mult = 1.0
+		temp_buff_remaining = 0.0
+
+func get_effective_atk() -> int:
+	return int(round(float(atk) * temp_atk_mult))
+
+func get_effective_def() -> int:
+	return int(round(float(def) * temp_def_mult))
 
 ## Restores HP up to max_hp, emitting hp_changed and returning actual HP restored.
 func heal(amount: int) -> int:
@@ -124,6 +150,9 @@ func die() -> void:
 		return
 	is_alive = false
 	is_holding_fire = false
+	temp_atk_mult = 1.0
+	temp_def_mult = 1.0
+	temp_buff_remaining = 0.0
 	has_player_order = false
 	current_order_type = ""
 	order_target_node = null

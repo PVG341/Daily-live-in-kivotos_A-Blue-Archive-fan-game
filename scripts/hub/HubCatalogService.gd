@@ -171,6 +171,20 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"price": 320,
 		"description": "Quà ưa thích của Hanae (x1.5 Bond khi tặng đúng gu!).",
 	},
+	{
+		"id": "gold_card",
+		"name": "Thẻ Vàng Phiên bản Giới hạn",
+		"category": "GIFT",
+		"price": 320,
+		"description": "Quà ưa thích của Nonomi (x1.5 Bond khi tặng đúng gu!).",
+	},
+	{
+		"id": "antique_teacup",
+		"name": "Tách Trà Cổ điển Abydos",
+		"category": "GIFT",
+		"price": 320,
+		"description": "Quà ưa thích của Ayane (x1.5 Bond khi tặng đúng gu!).",
+	},
 	# Đồ ăn / nước giải khát sẵn sàng
 	{
 		"id": "canned_coffee",

@@ -24,6 +24,10 @@ const Angel24ClerkNPCScript := preload("res://scripts/hub/Angel24ClerkNPC.gd")
 const ClerkInteractionOverlayScene := preload("res://scenes/ui/clerk_interaction_overlay.tscn")
 const SaveLoadOverlayScene := preload("res://scenes/ui/save_load_overlay.tscn")
 const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.gd")
+const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
+const ShibaClerkNPCScript := preload("res://scripts/hub/ShibaClerkNPC.gd")
+const RamenShopScene := preload("res://scenes/ui/ramen_shop_overlay.tscn")
+const DailyPickupItemScript := preload("res://scripts/hub/DailyPickupItem.gd")
 const TITLE_SCREEN_SCENE: String = "res://scenes/ui/main_menu.tscn"
 
 @export var hud_path: NodePath
@@ -49,6 +53,7 @@ var supply_shop_overlay: Control = null
 var furniture_crafting_overlay: Control = null
 var office_build_overlay: Control = null
 var rest_sofa_overlay: Control = null
+var ramen_shop_overlay: Control = null
 var clerk_interaction_overlay: Control = null
 var save_load_overlay: Control = null
 var cooking_station: Node = null
@@ -56,8 +61,12 @@ var lighting_controller: HubLightingControllerScript = null
 var decoration_controller: OfficeDecorationControllerScript = null
 var shop_station: InteractableBase = null
 var angel24_clerk: InteractableBase = null
+var shiba_clerk: InteractableBase = null
 var crafting_station: InteractableBase = null
 var rest_sofa_station: InteractableBase = null
+var bus_stop_station: InteractableBase = null
+var abydos_taskboard_station: InteractableBase = null
+var current_zone_id: String = "schale_building"
 var visitor_spawner := VisitorSpawnerScript.new()
 var _sortie_service := SortieDispatchServiceScript.new()
 var _catalog := StudentCatalogServiceScript.new()
@@ -71,6 +80,7 @@ var _shop_layer: CanvasLayer = null
 var _crafting_layer: CanvasLayer = null
 var _build_layer: CanvasLayer = null
 var _rest_layer: CanvasLayer = null
+var _ramen_layer: CanvasLayer = null
 var _clerk_layer: CanvasLayer = null
 var _save_load_layer: CanvasLayer = null
 var _saved_hub_pos: Vector3 = Vector3.ZERO
@@ -95,6 +105,7 @@ var _cam_exit_start_fov: float = 56.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_resolve_nodes()
+	current_zone_id = _detect_current_zone_id()
 	_ensure_mission_terminal()
 	_ensure_lighting_controller()
 	_ensure_decoration_controller()
@@ -105,14 +116,25 @@ func _ready() -> void:
 	_ensure_disclaimer_overlay()
 	_ensure_save_load_overlay()
 	var save_mgr_node: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
-	if save_mgr_node != null and &"track_playtime" in save_mgr_node:
-		save_mgr_node.set(&"track_playtime", true)
+	if save_mgr_node != null:
+		if &"track_playtime" in save_mgr_node:
+			save_mgr_node.set(&"track_playtime", true)
+		if &"current_zone" in save_mgr_node and not current_zone_id.is_empty():
+			save_mgr_node.set(&"current_zone", current_zone_id)
+		if current_zone_id == "abydos_academy" and save_mgr_node.has_method(&"unlock_hub_student"):
+			save_mgr_node.call(&"unlock_hub_student", "nonomi")
+			save_mgr_node.call(&"unlock_hub_student", "ayane")
+	if phone_os != null and is_instance_valid(phone_os) and phone_os.has_method(&"set_current_hub_zone"):
+		phone_os.call(&"set_current_hub_zone", current_zone_id)
+	_register_zone_spawn_points()
+	_apply_pending_spawn_point()
 	if DisplayServer.get_name() != "headless":
 		if save_mgr_node != null and save_mgr_node.has_method(&"grant_starter_pack_if_needed"):
 			save_mgr_node.call(&"grant_starter_pack_if_needed")
 	if decoration_controller != null:
 		decoration_controller.rebuild_from_save()
 	refresh_office_visitors()
+	_refresh_daily_pickups()
 	_sync_lighting_and_clock(true)
 	_apply_graphics_settings_to_hub()
 	_connect_signals()
@@ -207,6 +229,10 @@ func _handle_escape() -> void:
 		supply_shop_overlay.call(&"close_shop")
 		_sync_mouse_mode()
 		return
+	if ramen_shop_overlay != null and is_instance_valid(ramen_shop_overlay) and bool(ramen_shop_overlay.get(&"is_open")):
+		ramen_shop_overlay.call(&"close_shop")
+		_sync_mouse_mode()
+		return
 	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")):
 		furniture_crafting_overlay.call(&"close_crafting")
 		_sync_mouse_mode()
@@ -269,6 +295,8 @@ func _is_blocking_modal_open() -> bool:
 		return true
 	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")):
 		return true
+	if ramen_shop_overlay != null and is_instance_valid(ramen_shop_overlay) and bool(ramen_shop_overlay.get(&"is_open")):
+		return true
 	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")):
 		return true
 	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")):
@@ -298,6 +326,8 @@ func _handle_toggle_student_roster() -> void:
 	if decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active:
 		return
 	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")):
+		return
+	if ramen_shop_overlay != null and is_instance_valid(ramen_shop_overlay) and bool(ramen_shop_overlay.get(&"is_open")):
 		return
 	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")):
 		return
@@ -547,6 +577,7 @@ func _sync_mouse_mode() -> void:
 		or (mod_manager != null and mod_manager.visible)
 		or shittim_locked
 		or (supply_shop_overlay != null and is_instance_valid(supply_shop_overlay) and bool(supply_shop_overlay.get(&"is_open")))
+		or (ramen_shop_overlay != null and is_instance_valid(ramen_shop_overlay) and bool(ramen_shop_overlay.get(&"is_open")))
 		or (furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")))
 		or (rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")))
 		or (decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active)
@@ -832,34 +863,83 @@ func _ensure_hub_stations() -> void:
 				machine.add_child(st)
 				crafting_station = st
 
-	# 3. Rest Sofa Station in 2F Office (or SchaleOffice)
+	# 3. Rest Sofa Station in 2F Office (or SchaleOffice / Abydos)
 	if rest_sofa_station == null or not is_instance_valid(rest_sofa_station):
-		var existing_sofa := find_child("RestSofaStation", true, false) as InteractableBase
-		if existing_sofa != null:
-			rest_sofa_station = existing_sofa
+		var ex_abydos_sofa := find_child("AbydosRestSofaStation", true, false) as InteractableBase
+		if ex_abydos_sofa != null:
+			rest_sofa_station = ex_abydos_sofa
 		else:
-			var floor2 := find_child("Floor2_SenseiOffice", true, false) as Node3D
-			var has_desk: bool = find_child("SenseiDesk", true, false) != null
-			if floor2 != null or has_desk:
-				var st := HubStationInteractableScript.new()
-				st.name = "RestSofaStation"
-				st.station_type = "REST_SOFA"
-				st.interaction_prompt = "[E] Ghế Sofa Nghỉ ngơi (Chợp mắt / Qua ngày)"
-				st.position = Vector3(4.3, 4.5, -13.8) if floor2 != null else Vector3(4.5, 0.0, 2.5)
-				st.rotation_degrees.y = -90.0
-				var col := CollisionShape3D.new()
-				var box := BoxShape3D.new()
-				box.size = Vector3(2.2, 1.4, 1.4)
-				col.shape = box
-				col.position = Vector3(0.0, 0.65, 0.0)
-				st.add_child(col)
-				var sofa_mesh: Node3D = FurnitureMeshFactoryScript.build_furniture_node("lounge_sofa", Vector2i(2, 1), false, true)
-				st.add_child(sofa_mesh)
-				if floor2 != null:
-					floor2.add_child(st)
-				else:
-					add_child(st)
-				rest_sofa_station = st
+			var existing_sofa := find_child("RestSofaStation", true, false) as InteractableBase
+			if existing_sofa != null:
+				rest_sofa_station = existing_sofa
+			else:
+				var floor2 := find_child("Floor2_SenseiOffice", true, false) as Node3D
+				var has_desk: bool = find_child("SenseiDesk", true, false) != null
+				if floor2 != null or has_desk:
+					var st := HubStationInteractableScript.new()
+					st.name = "RestSofaStation"
+					st.station_type = "REST_SOFA"
+					st.interaction_prompt = "[E] Ghế Sofa Nghỉ ngơi (Chợp mắt / Qua ngày)"
+					st.position = Vector3(4.3, 4.5, -13.8) if floor2 != null else Vector3(4.5, 0.0, 2.5)
+					st.rotation_degrees.y = -90.0
+					var col := CollisionShape3D.new()
+					var box := BoxShape3D.new()
+					box.size = Vector3(2.2, 1.4, 1.4)
+					col.shape = box
+					col.position = Vector3(0.0, 0.65, 0.0)
+					st.add_child(col)
+					var sofa_mesh: Node3D = FurnitureMeshFactoryScript.build_furniture_node("lounge_sofa", Vector2i(2, 1), false, true)
+					st.add_child(sofa_mesh)
+					if floor2 != null:
+						floor2.add_child(st)
+					else:
+						add_child(st)
+					rest_sofa_station = st
+
+	# 4. World Map Bus Stop Station (Abydos pre-placed OR Schale 1F lobby kiosk)
+	if bus_stop_station == null or not is_instance_valid(bus_stop_station):
+		var ex_abydos_bus := find_child("AbydosBusStopStation", true, false) as InteractableBase
+		if ex_abydos_bus != null:
+			bus_stop_station = ex_abydos_bus
+		else:
+			var ex_schale_bus := find_child("SchaleBusStopStation", true, false) as InteractableBase
+			if ex_schale_bus != null:
+				bus_stop_station = ex_schale_bus
+			else:
+				var lobby1 := find_child("Floor1_Lobby", true, false) as Node3D
+				if lobby1 != null:
+					var bst := HubStationInteractableScript.new()
+					bst.name = "SchaleBusStopStation"
+					bst.station_type = "BUS_STOP"
+					bst.interaction_prompt = "[E] Trạm Xe buýt Schale (Bản đồ Thế giới Kivotos)"
+					bst.position = Vector3(-5.8, 0.0, 7.2)
+					var bcol := CollisionShape3D.new()
+					var bbox := BoxShape3D.new()
+					bbox.size = Vector3(2.2, 2.0, 1.8)
+					bcol.shape = bbox
+					bcol.position = Vector3(0.0, 1.0, 0.0)
+					bst.add_child(bcol)
+					var kpost := MeshInstance3D.new()
+					kpost.name = "TransitPillarMesh"
+					var kmesh := BoxMesh.new()
+					kmesh.size = Vector3(0.55, 1.9, 0.40)
+					var kmat := StandardMaterial3D.new()
+					kmat.albedo_color = Color(0.14, 0.65, 0.94)
+					kmat.emission_enabled = true
+					kmat.emission = Color(0.14, 0.65, 0.94)
+					kmat.emission_energy_multiplier = 0.65
+					kmesh.material = kmat
+					kpost.mesh = kmesh
+					kpost.position = Vector3(0.0, 0.95, 0.0)
+					bst.add_child(kpost)
+					lobby1.add_child(bst)
+					bus_stop_station = bst
+
+	# 5. Abydos Taskboard & Master Shiba Ramen Clerk
+	if abydos_taskboard_station == null or not is_instance_valid(abydos_taskboard_station):
+		abydos_taskboard_station = find_child("AbydosTaskboardStation", true, false) as InteractableBase
+	if shiba_clerk == null or not is_instance_valid(shiba_clerk):
+		shiba_clerk = find_child("MasterShibaNPC", true, false) as InteractableBase
 
 func _ensure_phase3c_overlays() -> void:
 	if supply_shop_overlay == null or not is_instance_valid(supply_shop_overlay):
@@ -922,6 +1002,21 @@ func _ensure_phase3c_overlays() -> void:
 				_rest_layer.add_child(inst)
 				rest_sofa_overlay = inst
 
+	if ramen_shop_overlay == null or not is_instance_valid(ramen_shop_overlay):
+		var ex_ramen := find_child("RamenShopOverlay", true, false) as Control
+		if ex_ramen != null:
+			ramen_shop_overlay = ex_ramen
+		elif RamenShopScene != null:
+			var inst := RamenShopScene.instantiate() as Control
+			if inst != null:
+				if _ramen_layer == null or not is_instance_valid(_ramen_layer):
+					_ramen_layer = CanvasLayer.new()
+					_ramen_layer.name = "RamenShopLayer"
+					_ramen_layer.layer = 32
+					add_child(_ramen_layer)
+				_ramen_layer.add_child(inst)
+				ramen_shop_overlay = inst
+
 	if clerk_interaction_overlay == null or not is_instance_valid(clerk_interaction_overlay):
 		var ex_clerk := find_child("ClerkInteractionOverlay", true, false) as Control
 		if ex_clerk != null:
@@ -962,7 +1057,8 @@ func refresh_office_visitors(
 
 	var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
 	var has_desk: bool = find_child("SenseiDesk", true, false) != null
-	if not has_floor2 and not has_desk:
+	var is_abydos: bool = (find_child("AbydosSchoolBuilding", true, false) != null)
+	if not has_floor2 and not has_desk and not is_abydos:
 		return {}
 
 	var settings_mgr: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
@@ -971,10 +1067,11 @@ func refresh_office_visitors(
 	var mod_loader: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
 
 	var current_day: int = day_override if day_override > 0 else (int(dcm.get(&"current_day")) if dcm != null and &"current_day" in dcm else 1)
-	var comfort: int = comfort_override if comfort_override >= 0 else (int(save_mgr.get(&"office_comfort_score")) if save_mgr != null and &"office_comfort_score" in save_mgr else 500)
+	var default_comfort: int = 900 if is_abydos else 500
+	var comfort: int = comfort_override if comfort_override >= 0 else (int(save_mgr.get(&"office_comfort_score")) if (not is_abydos and save_mgr != null and &"office_comfort_score" in save_mgr) else default_comfort)
 
 	var priority_ids: Array[String] = []
-	if save_mgr != null and &"invited_office_students" in save_mgr:
+	if not is_abydos and save_mgr != null and &"invited_office_students" in save_mgr:
 		var inv_var: Variant = save_mgr.get(&"invited_office_students")
 		if inv_var is Array:
 			for raw_p in (inv_var as Array):
@@ -982,7 +1079,7 @@ func refresh_office_visitors(
 				if not p_sid.is_empty():
 					priority_ids.append(p_sid)
 
-	var all_ids: Array[String] = _catalog.get_all_student_ids(mod_loader)
+	var all_ids: Array[String] = _catalog.get_school_student_ids("ABYDOS", mod_loader) if is_abydos else _catalog.get_schale_office_visitor_ids(save_mgr, mod_loader)
 	visitor_spawner.sync_from_settings(settings_mgr)
 	var vres: Dictionary = visitor_spawner.calculate_daily_visitors(all_ids, comfort, maxi(0, current_day - 1), priority_ids)
 	last_visitor_result = vres
@@ -995,7 +1092,15 @@ func refresh_office_visitors(
 			add_child(_visitors_container)
 
 	var spots: Array[Vector3] = []
-	if has_floor2:
+	if is_abydos:
+		spots = [
+			Vector3(-2.8, 0.0, -9.8),
+			Vector3(2.8, 0.0, -9.8),
+			Vector3(-3.4, 0.0, -14.0),
+			Vector3(-3.6, 0.0, 3.2),
+			Vector3(3.6, 0.0, 3.2),
+		]
+	elif has_floor2:
 		spots = [
 			Vector3(-3.6, 4.5, -11.6),
 			Vector3(3.6, 4.5, -11.8),
@@ -1030,7 +1135,7 @@ func refresh_office_visitors(
 		if extra_ring > 0:
 			base_pos += Vector3(float(extra_ring) * 1.4, 0.0, 0.6)
 		npc.position = base_pos
-		var look_target_z: float = -14.0 if base_pos.y >= 4.0 else 0.0
+		var look_target_z: float = (-11.8 if base_pos.z < -4.0 else 3.2) if is_abydos else (-14.0 if base_pos.y >= 4.0 else 0.0)
 		var dx: float = -base_pos.x
 		var dz: float = look_target_z - base_pos.z
 		npc.set_home_rotation(atan2(dx, dz))
@@ -1479,14 +1584,159 @@ func _on_shittim_space_exited() -> void:
 		phone_os.refresh_live_panels()
 	_sync_mouse_mode()
 
+func _detect_current_zone_id() -> String:
+	if not scene_file_path.is_empty():
+		var by_path: String = WorldMapCatalogScript.get_zone_id_for_scene(scene_file_path)
+		if not by_path.is_empty():
+			return by_path
+	if find_child("AbydosSchoolBuilding", true, false) != null:
+		return "abydos_academy"
+	if find_child("Floor2_OfficeFloor", true, false) != null:
+		return "schale_building"
+	if find_child("SenseiDesk", true, false) != null:
+		return "schale_office"
+	return "schale_building"
+
+func _register_zone_spawn_points() -> void:
+	var ztm: Node = get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+	if ztm == null or not ztm.has_method(&"register_spawn_point"):
+		return
+	if ztm.has_method(&"clear_spawn_points"):
+		ztm.call(&"clear_spawn_points")
+	var defaults_map: Dictionary = {}
+	match current_zone_id:
+		"abydos_academy":
+			defaults_map = {
+				"default": Vector3(6.2, 0.1, 17.6),
+				"bus_stop": Vector3(6.2, 0.1, 17.6),
+				"ramen_stall": Vector3(-7.4, 0.1, 13.8),
+				"abydos_courtyard": Vector3(0.0, 0.1, 4.5),
+				"abydos_clubroom": Vector3(0.0, 0.1, -9.2),
+			}
+		"schale_office":
+			defaults_map = {
+				"default": Vector3(0.0, 0.1, 3.0),
+				"office_desk": Vector3(0.0, 0.1, 2.0),
+			}
+		_:
+			defaults_map = {
+				"default": Vector3(0.0, 0.1, 5.0),
+				"angel24": Vector3(0.0, 0.1, -12.0),
+				"bus_stop": Vector3(-5.0, 0.1, 6.2),
+				"office_2f": Vector3(0.0, 4.6, -12.0),
+				"office_desk": Vector3(0.0, 4.6, -13.0),
+			}
+	for k in defaults_map.keys():
+		ztm.call(&"register_spawn_point", k, defaults_map[k])
+	var sp_root := find_child("SpawnPoints", true, false) as Node3D
+	if sp_root != null:
+		for ch in sp_root.get_children():
+			if ch is Marker3D:
+				var sid: String = ch.name.to_lower()
+				if sid.begins_with("spawn_"):
+					sid = sid.substr(6)
+				if not sid.is_empty():
+					var m3 := ch as Marker3D
+					var mpos: Vector3 = m3.global_position if m3.is_inside_tree() else m3.position
+					ztm.call(&"register_spawn_point", sid, mpos)
+
+func _apply_pending_spawn_point() -> void:
+	if sensei == null or not is_instance_valid(sensei):
+		return
+	var ztm: Node = get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+	if ztm == null:
+		return
+	var pending_id: String = ""
+	if ztm.has_method(&"consume_pending_spawn_point_id"):
+		pending_id = str(ztm.call(&"consume_pending_spawn_point_id")).strip_edges()
+	elif &"pending_spawn_point_id" in ztm:
+		pending_id = str(ztm.get(&"pending_spawn_point_id")).strip_edges()
+		ztm.set(&"pending_spawn_point_id", "")
+	if pending_id.is_empty():
+		return
+	if &"spawn_points" in ztm:
+		var sp_dict: Variant = ztm.get(&"spawn_points")
+		if sp_dict is Dictionary and (sp_dict as Dictionary).has(pending_id):
+			var target_pos: Vector3 = (sp_dict as Dictionary)[pending_id] as Vector3
+			if sensei.is_inside_tree():
+				sensei.global_position = target_pos
+			else:
+				sensei.position = target_pos
+
+func _refresh_daily_pickups(save_override: Node = null, dcm_override: Node = null) -> void:
+	var stack: Array[Node] = [self]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if is_instance_of(cur, DailyPickupItemScript) and cur.has_method(&"refresh_pickup_state"):
+			cur.call(&"refresh_pickup_state", save_override, dcm_override)
+		for ch in cur.get_children():
+			stack.append(ch)
+
+func perform_fast_travel(zone_id: String, spawn_point_id: String = "") -> bool:
+	var clean_zid: String = zone_id.strip_edges().to_lower()
+	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(clean_zid)
+	if zdef.is_empty() or not bool(zdef.get("unlocked", false)):
+		return false
+	if phone_os != null and is_instance_valid(phone_os) and phone_os.is_open:
+		phone_os.toggle()
+	var resolved_spawn: String = spawn_point_id.strip_edges()
+	if resolved_spawn.is_empty():
+		resolved_spawn = WorldMapCatalogScript.get_default_spawn_for_zone(clean_zid)
+
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	var save_mgr := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var ztm := get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+
+	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_zone_id, clean_zid)
+	if travel_hrs > 0.0 and dcm != null and dcm.has_method(&"advance_time"):
+		dcm.call(&"advance_time", travel_hrs)
+	if save_mgr != null and &"current_zone" in save_mgr:
+		save_mgr.set(&"current_zone", clean_zid)
+
+	if clean_zid == current_zone_id:
+		if ztm != null and &"spawn_points" in ztm and sensei != null and is_instance_valid(sensei):
+			var sp_dict: Variant = ztm.get(&"spawn_points")
+			if sp_dict is Dictionary and (sp_dict as Dictionary).has(resolved_spawn):
+				var target_pos: Vector3 = (sp_dict as Dictionary)[resolved_spawn] as Vector3
+				if sensei.is_inside_tree():
+					sensei.global_position = target_pos
+				else:
+					sensei.position = target_pos
+		_sync_mouse_mode()
+		return true
+
+	var target_scene: String = str(zdef.get("scene_path", ""))
+	if ztm != null and ztm.has_method(&"transition_to"):
+		var ok: bool = bool(ztm.call(&"transition_to", target_scene, resolved_spawn, str(zdef.get("title", ""))))
+		_sync_mouse_mode()
+		return ok
+	if is_inside_tree() and ResourceLoader.exists(target_scene):
+		get_tree().change_scene_to_file(target_scene)
+		return true
+	return false
+
+func _on_phone_fast_travel_spawn_requested(zone_id: String, spawn_point_id: String) -> void:
+	perform_fast_travel(zone_id, spawn_point_id)
+
 func _on_station_activated(station_type: String, _station: Node) -> void:
 	if _is_blocking_modal_open():
 		return
 	_ensure_phase3c_overlays()
 	match station_type:
+		"BUS_STOP":
+			if phone_os != null:
+				phone_os.open_tab("MAP")
+		"ABYDOS_TASKBOARD":
+			if phone_os != null:
+				if phone_os.has_method(&"select_mission"):
+					phone_os.call(&"select_mission", "abydos_desert_defense")
+				phone_os.open_tab("MISSIONS")
 		"ANGEL24_SHOP":
 			if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
 				supply_shop_overlay.call(&"open_shop")
+		"SHIBA_RAMEN_CLERK":
+			if ramen_shop_overlay != null and ramen_shop_overlay.has_method(&"open_shop"):
+				ramen_shop_overlay.call(&"open_shop")
 		"CRAFTING_MACHINE":
 			if furniture_crafting_overlay != null and furniture_crafting_overlay.has_method(&"open_crafting"):
 				furniture_crafting_overlay.call(&"open_crafting")
@@ -1537,9 +1787,26 @@ func _on_clerk_overlay_state_changed() -> void:
 func _on_clerk_shop_requested() -> void:
 	_exit_inworld_camera(true)
 	_ensure_phase3c_overlays()
-	if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
-		supply_shop_overlay.call(&"open_shop")
+	var ctype: String = "ANGEL24_CLERK"
+	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and &"last_clerk_type" in clerk_interaction_overlay:
+		ctype = str(clerk_interaction_overlay.get(&"last_clerk_type"))
+	if ctype == "SHIBA_RAMEN_CLERK":
+		if ramen_shop_overlay != null and ramen_shop_overlay.has_method(&"open_shop"):
+			ramen_shop_overlay.call(&"open_shop")
+	else:
+		if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
+			supply_shop_overlay.call(&"open_shop")
 	_sync_mouse_mode()
+
+func _on_ramen_meal_eaten(_companion_id: String, _ap_restored: int, _bond_exp_gained: int) -> void:
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if hud != null and save_mgr != null and &"credits" in save_mgr:
+		hud.update_credits(int(save_mgr.get(&"credits")))
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if hud != null and dcm != null and &"current_ap" in dcm and &"max_ap" in dcm and hud.has_method(&"update_ap"):
+		hud.call(&"update_ap", int(dcm.get(&"current_ap")), int(dcm.get(&"max_ap")))
 
 func _on_clerk_farewell_started() -> void:
 	_exit_inworld_camera(false, 0.42)
@@ -1649,6 +1916,8 @@ func _apply_graphics_settings_to_hub(settings_override: Node = null) -> void:
 			npc.call(&"refresh_visual_settings", sm)
 	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_method(&"refresh_visual_settings"):
 		angel24_clerk.call(&"refresh_visual_settings", sm)
+	if shiba_clerk != null and is_instance_valid(shiba_clerk) and shiba_clerk.has_method(&"refresh_visual_settings"):
+		shiba_clerk.call(&"refresh_visual_settings", sm)
 	if shittim_chest != null and is_instance_valid(shittim_chest):
 		for actor_key in [&"arona_npc", &"plana_npc"]:
 			if actor_key in shittim_chest:
@@ -1661,6 +1930,7 @@ func _on_day_advanced(_new_day: int, fatigue_penalty: bool) -> void:
 	if save_mgr != null and save_mgr.has_method(&"clear_invited_office_students"):
 		save_mgr.call(&"clear_invited_office_students")
 	refresh_office_visitors()
+	_refresh_daily_pickups()
 	_sync_lighting_and_clock(false)
 	if fatigue_penalty:
 		if hud != null and hud.has_method(&"show_notification"):
@@ -1680,6 +1950,7 @@ func _on_save_game_loaded(_slot: int) -> void:
 		decoration_controller.rebuild_from_save()
 	_sync_lighting_and_clock(true)
 	refresh_office_visitors()
+	_refresh_daily_pickups()
 
 func _connect_signals() -> void:
 	if pause_menu != null:
@@ -1720,16 +1991,21 @@ func _connect_signals() -> void:
 			phone_os.connect(&"momotalk_replied", _on_phone_momotalk_replied)
 		if phone_os.has_signal(&"shittim_chest_requested") and not phone_os.is_connected(&"shittim_chest_requested", _on_phone_shittim_chest_requested):
 			phone_os.connect(&"shittim_chest_requested", _on_phone_shittim_chest_requested)
+		if phone_os.has_signal(&"fast_travel_spawn_requested") and not phone_os.is_connected(&"fast_travel_spawn_requested", _on_phone_fast_travel_spawn_requested):
+			phone_os.connect(&"fast_travel_spawn_requested", _on_phone_fast_travel_spawn_requested)
 	if mission_terminal != null and mission_terminal.has_signal(&"terminal_activated"):
 		if not mission_terminal.is_connected(&"terminal_activated", _on_mission_terminal_activated):
 			mission_terminal.connect(&"terminal_activated", _on_mission_terminal_activated)
-	for st in [shop_station, crafting_station, rest_sofa_station]:
-		if st != null and is_instance_valid(st) and st != angel24_clerk and st.has_signal(&"station_activated"):
+	for st in [shop_station, crafting_station, rest_sofa_station, bus_stop_station, abydos_taskboard_station]:
+		if st != null and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
 			if not st.is_connected(&"station_activated", _on_station_activated):
 				st.connect(&"station_activated", _on_station_activated)
 	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_signal(&"clerk_interacted"):
 		if not angel24_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
 			angel24_clerk.connect(&"clerk_interacted", _on_clerk_interacted)
+	if shiba_clerk != null and is_instance_valid(shiba_clerk) and shiba_clerk.has_signal(&"clerk_interacted"):
+		if not shiba_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
+			shiba_clerk.connect(&"clerk_interacted", _on_clerk_interacted)
 	if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_signal(&"space_exited"):
 		if not shittim_chest.is_connected(&"space_exited", _on_shittim_space_exited):
 			shittim_chest.connect(&"space_exited", _on_shittim_space_exited)
@@ -1747,6 +2023,13 @@ func _connect_signals() -> void:
 			supply_shop_overlay.connect(&"shop_closed", _on_phase3c_overlay_closed)
 		if supply_shop_overlay.has_signal(&"item_purchased") and not supply_shop_overlay.is_connected(&"item_purchased", _on_shop_item_purchased):
 			supply_shop_overlay.connect(&"item_purchased", _on_shop_item_purchased)
+	if ramen_shop_overlay != null and is_instance_valid(ramen_shop_overlay):
+		if ramen_shop_overlay.has_signal(&"shop_closed") and not ramen_shop_overlay.is_connected(&"shop_closed", _on_phase3c_overlay_closed):
+			ramen_shop_overlay.connect(&"shop_closed", _on_phase3c_overlay_closed)
+		if ramen_shop_overlay.has_signal(&"meal_eaten") and not ramen_shop_overlay.is_connected(&"meal_eaten", _on_ramen_meal_eaten):
+			ramen_shop_overlay.connect(&"meal_eaten", _on_ramen_meal_eaten)
+		if ramen_shop_overlay.has_signal(&"item_purchased") and not ramen_shop_overlay.is_connected(&"item_purchased", _on_shop_item_purchased):
+			ramen_shop_overlay.connect(&"item_purchased", _on_shop_item_purchased)
 	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay):
 		if furniture_crafting_overlay.has_signal(&"crafting_closed") and not furniture_crafting_overlay.is_connected(&"crafting_closed", _on_phase3c_overlay_closed):
 			furniture_crafting_overlay.connect(&"crafting_closed", _on_phase3c_overlay_closed)
@@ -1880,16 +2163,21 @@ func _disconnect_signals() -> void:
 			phone_os.disconnect(&"momotalk_replied", _on_phone_momotalk_replied)
 		if phone_os.has_signal(&"shittim_chest_requested") and phone_os.is_connected(&"shittim_chest_requested", _on_phone_shittim_chest_requested):
 			phone_os.disconnect(&"shittim_chest_requested", _on_phone_shittim_chest_requested)
+		if phone_os.has_signal(&"fast_travel_spawn_requested") and phone_os.is_connected(&"fast_travel_spawn_requested", _on_phone_fast_travel_spawn_requested):
+			phone_os.disconnect(&"fast_travel_spawn_requested", _on_phone_fast_travel_spawn_requested)
 	if mission_terminal != null and is_instance_valid(mission_terminal) and mission_terminal.has_signal(&"terminal_activated"):
 		if mission_terminal.is_connected(&"terminal_activated", _on_mission_terminal_activated):
 			mission_terminal.disconnect(&"terminal_activated", _on_mission_terminal_activated)
-	for st in [shop_station, crafting_station, rest_sofa_station]:
-		if st != null and is_instance_valid(st) and st != angel24_clerk and st.has_signal(&"station_activated"):
+	for st in [shop_station, crafting_station, rest_sofa_station, bus_stop_station, abydos_taskboard_station]:
+		if st != null and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
 			if st.is_connected(&"station_activated", _on_station_activated):
 				st.disconnect(&"station_activated", _on_station_activated)
 	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_signal(&"clerk_interacted"):
 		if angel24_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
 			angel24_clerk.disconnect(&"clerk_interacted", _on_clerk_interacted)
+	if shiba_clerk != null and is_instance_valid(shiba_clerk) and shiba_clerk.has_signal(&"clerk_interacted"):
+		if shiba_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
+			shiba_clerk.disconnect(&"clerk_interacted", _on_clerk_interacted)
 	if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_signal(&"space_exited"):
 		if shittim_chest.is_connected(&"space_exited", _on_shittim_space_exited):
 			shittim_chest.disconnect(&"space_exited", _on_shittim_space_exited)
@@ -1907,6 +2195,13 @@ func _disconnect_signals() -> void:
 			supply_shop_overlay.disconnect(&"shop_closed", _on_phase3c_overlay_closed)
 		if supply_shop_overlay.has_signal(&"item_purchased") and supply_shop_overlay.is_connected(&"item_purchased", _on_shop_item_purchased):
 			supply_shop_overlay.disconnect(&"item_purchased", _on_shop_item_purchased)
+	if ramen_shop_overlay != null and is_instance_valid(ramen_shop_overlay):
+		if ramen_shop_overlay.has_signal(&"shop_closed") and ramen_shop_overlay.is_connected(&"shop_closed", _on_phase3c_overlay_closed):
+			ramen_shop_overlay.disconnect(&"shop_closed", _on_phase3c_overlay_closed)
+		if ramen_shop_overlay.has_signal(&"meal_eaten") and ramen_shop_overlay.is_connected(&"meal_eaten", _on_ramen_meal_eaten):
+			ramen_shop_overlay.disconnect(&"meal_eaten", _on_ramen_meal_eaten)
+		if ramen_shop_overlay.has_signal(&"item_purchased") and ramen_shop_overlay.is_connected(&"item_purchased", _on_shop_item_purchased):
+			ramen_shop_overlay.disconnect(&"item_purchased", _on_shop_item_purchased)
 	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay):
 		if furniture_crafting_overlay.has_signal(&"crafting_closed") and furniture_crafting_overlay.is_connected(&"crafting_closed", _on_phase3c_overlay_closed):
 			furniture_crafting_overlay.disconnect(&"crafting_closed", _on_phase3c_overlay_closed)

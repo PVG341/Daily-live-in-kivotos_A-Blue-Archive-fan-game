@@ -11,8 +11,8 @@ func calculate_damage_raw(atk_val: int, def_val: int, variance_factor: float = -
 
 ## Calculates final damage from attacker/defender objects and active buff modifiers.
 func calculate_damage(attacker: Object, defender: Object, active_buffs: Array = []) -> int:
-	var atk_val: int = _extract_stat(attacker, &"atk", &"base_atk")
-	var def_val: int = _extract_stat(defender, &"def", &"base_def")
+	var atk_val: int = int(attacker.call(&"get_effective_atk")) if (attacker != null and is_instance_valid(attacker) and attacker.has_method(&"get_effective_atk")) else _extract_stat(attacker, &"atk", &"base_atk")
+	var def_val: int = int(defender.call(&"get_effective_def")) if (defender != null and is_instance_valid(defender) and defender.has_method(&"get_effective_def")) else _extract_stat(defender, &"def", &"base_def")
 	var raw_damage: int = calculate_damage_raw(atk_val, def_val)
 	return apply_buff_modifiers(raw_damage, active_buffs)
 

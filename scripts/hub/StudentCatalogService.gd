@@ -5,10 +5,21 @@ extends RefCounted
 const PLACEHOLDER_NORMAL_MODEL: String = "res://assets/placeholders/placeholder_normal.glb"
 const PLACEHOLDER_CHIBI_MODEL: String = "res://assets/placeholders/placeholder_chibi.glb"
 
+const SCHALE_INITIAL_VISITOR_IDS: Array[String] = [
+	"hoshino",
+	"shiroko",
+	"serika",
+	"hanae",
+	"hibiki",
+	"serina",
+]
+
 const BUILTIN_STUDENT_IDS: Array[String] = [
 	"hoshino",
 	"shiroko",
 	"serika",
+	"nonomi",
+	"ayane",
 	"hanae",
 	"hibiki",
 	"serina",
@@ -60,6 +71,20 @@ const _ITEM_CATALOG: Dictionary = {
 		"bond_bonus": 40,
 		"description": "Ấm sứ nhỏ kèm túi thảo mộc dịu nhẹ giúp thư giãn sau ca trực.",
 	},
+	"gold_card": {
+		"id": "gold_card",
+		"name": "Thẻ Vàng Phiên bản Giới hạn",
+		"category": "GIFT",
+		"bond_bonus": 40,
+		"description": "Quà tặng sang trọng rất được Nonomi yêu thích (x1.5 Bond khi tặng đúng gu!).",
+	},
+	"antique_teacup": {
+		"id": "antique_teacup",
+		"name": "Tách Trà Cổ điển Abydos",
+		"category": "GIFT",
+		"bond_bonus": 40,
+		"description": "Bộ tách sứ tinh tế giúp Ayane thư giãn sau giờ thống kê sổ sách (x1.5 Bond).",
+	},
 	"gift_flower_bouquet": {
 		"id": "gift_flower_bouquet",
 		"name": "Bó hoa Tươi Kivotos",
@@ -94,6 +119,15 @@ const _ITEM_CATALOG: Dictionary = {
 		"quality": "GOOD",
 		"buff": {"hp_mult": 1.05, "atk_mult": 1.15, "def_mult": 1.00, "label": "Sức nóng Abydos (+15% ATK, +5% HP)"},
 		"description": "Tô ramen đậm vị truyền thống giúp tăng mạnh hỏa lực.",
+	},
+	"jumbo_chashu_ramen": {
+		"id": "jumbo_chashu_ramen",
+		"name": "Mì Chashu Đặc biệt Master Shiba",
+		"category": "FOOD",
+		"bond_bonus": 45,
+		"quality": "PERFECT",
+		"buff": {"hp_mult": 1.15, "atk_mult": 1.14, "def_mult": 1.10, "label": "Mì Chashu Đặc biệt (+15% HP, +14% ATK, +10% DEF)"},
+		"description": "Đặc sản trứ danh của tiệm mì Shiba Seki tại Abydos giúp toàn đội sung sức.",
 	},
 	"croissant": {
 		"id": "croissant",
@@ -190,6 +224,13 @@ const _ITEM_CATALOG: Dictionary = {
 		"bond_bonus": 0,
 		"description": "Chiến lợi phẩm hiếm thu được từ các phó bản cấp cao.",
 	},
+	"desert_relic": {
+		"id": "desert_relic",
+		"name": "Cổ vật Cát Abydos",
+		"category": "MATERIAL",
+		"bond_bonus": 20,
+		"description": "Kỷ vật cổ bị vùi dưới cát trắng khuôn viên Abydos, có thể dùng trao đổi hoặc làm quà lưu niệm.",
+	},
 }
 
 const _BUILTIN_PROFILES: Dictionary = {
@@ -198,6 +239,7 @@ const _BUILTIN_PROFILES: Dictionary = {
 		"student_name": "Hoshino",
 		"full_name": "Takanashi Hoshino",
 		"club": "Abydos Foreclosure Task Force",
+		"school": "ABYDOS",
 		"role": StudentData.CombatRole.TANKER,
 		"squad_slot": StudentData.SquadSlot.STRIKER,
 		"weapon_class": "SG",
@@ -281,6 +323,7 @@ const _BUILTIN_PROFILES: Dictionary = {
 		"student_name": "Shiroko",
 		"full_name": "Sunaookami Shiroko",
 		"club": "Abydos Foreclosure Task Force",
+		"school": "ABYDOS",
 		"role": StudentData.CombatRole.DAMAGE_DEALER,
 		"squad_slot": StudentData.SquadSlot.STRIKER,
 		"weapon_class": "SR",
@@ -364,6 +407,7 @@ const _BUILTIN_PROFILES: Dictionary = {
 		"student_name": "Serika",
 		"full_name": "Kuromi Serika",
 		"club": "Abydos Foreclosure Task Force",
+		"school": "ABYDOS",
 		"role": StudentData.CombatRole.DAMAGE_DEALER,
 		"squad_slot": StudentData.SquadSlot.STRIKER,
 		"weapon_class": "ARTILLERY",
@@ -447,6 +491,7 @@ const _BUILTIN_PROFILES: Dictionary = {
 		"student_name": "Hanae",
 		"full_name": "Asagao Hanae",
 		"club": "Trinity Remedial Knights",
+		"school": "TRINITY",
 		"role": StudentData.CombatRole.HEALER,
 		"squad_slot": StudentData.SquadSlot.STRIKER,
 		"weapon_class": "HG",
@@ -529,6 +574,7 @@ const _BUILTIN_PROFILES: Dictionary = {
 		"student_name": "Hibiki",
 		"full_name": "Nekozuka Hibiki",
 		"club": "Engineering Department",
+		"school": "MILLENNIUM",
 		"role": StudentData.CombatRole.DAMAGE_DEALER,
 		"squad_slot": StudentData.SquadSlot.SPECIAL,
 		"weapon_class": "MORTAR",
@@ -611,6 +657,7 @@ const _BUILTIN_PROFILES: Dictionary = {
 		"student_name": "Serina",
 		"full_name": "Sumi Serina",
 		"club": "Trinity Remedial Knights",
+		"school": "TRINITY",
 		"role": StudentData.CombatRole.HEALER,
 		"squad_slot": StudentData.SquadSlot.SPECIAL,
 		"weapon_class": "HG",
@@ -688,6 +735,172 @@ const _BUILTIN_PROFILES: Dictionary = {
 			20: {"level": 20, "title": "Lời nguyện ước dưới ánh trăng", "description": "Mối liên kết trọn vẹn bảo vệ cả Schale trước mọi hiểm nguy.", "reward_card_id": "serina_sacred_grace", "reward_card_name": "Ân sủng Thiêng liêng (Hồi đầy & Thanh tẩy)"},
 		},
 	},
+	"nonomi": {
+		"id": "nonomi",
+		"student_name": "Nonomi",
+		"full_name": "Izayoi Nonomi",
+		"club": "Abydos Foreclosure Task Force",
+		"school": "ABYDOS",
+		"role": StudentData.CombatRole.DAMAGE_DEALER,
+		"squad_slot": StudentData.SquadSlot.STRIKER,
+		"weapon_class": "MG",
+		"base_hp": 1380,
+		"base_atk": 175,
+		"base_def": 70,
+		"base_speed": 4.6,
+		"attack_range": 12.5,
+		"body_color": Color(0.96, 0.88, 0.56),
+		"accent_color": Color(0.18, 0.44, 0.32),
+		"halo_color": Color(0.56, 0.96, 0.68),
+		"favorite_gift": "gold_card",
+		"favorite_food": "parfait",
+		"skins": [
+			{"id": "default", "label": "Đồng phục Abydos", "body_color": Color(0.96, 0.88, 0.56), "accent_color": Color(0.18, 0.44, 0.32), "halo_color": Color(0.56, 0.96, 0.68)},
+			{"id": "casual", "label": "Trang phục Nghỉ hè (Swimsuit)", "body_color": Color(0.32, 0.84, 0.68), "accent_color": Color(0.98, 0.92, 0.72), "halo_color": Color(0.68, 1.0, 0.76)},
+			{"id": "tactical", "label": "Áo khoác Tuần tra Sa mạc", "body_color": Color(0.24, 0.36, 0.32), "accent_color": Color(0.96, 0.85, 0.45), "halo_color": Color(0.56, 0.96, 0.68)},
+		],
+		"greetings": {
+			"MORNING": "Chào buổi sáng, Sensei~! Hôm nay Nonomi đã mang theo rất nhiều bánh ngọt đây ạ!",
+			"AFTERNOON": "Nắng Abydos hơi gắt nhỉ Sensei~ Nghỉ tay ăn một cây kem hay uống trà mát chút nha!",
+			"EVENING": "Chiều rồi nè Sensei! Tụi mình chuẩn bị ghé tiệm mì Master Shiba chứ ạ~?",
+			"NIGHT": "Sensei làm việc tới khuya rồi kìa... Em mua thêm đồ ăn nhẹ cho Sensei nhé!",
+		},
+		"talk_lines": [
+			"Khẩu súng máy này hơi nặng một chút nhưng nổ giòn tai lắm đó~ Cứ để em càn quét tuyến đầu cho!",
+			"Nếu thiếu kinh phí sửa điều hòa ở Abydos, em lại dùng thẻ vàng lo liệu... khoan, Serika lại lườm em rồi hì hì.",
+			"Mọi người ở Ủy ban Đối sách tuy hay cãi nhau vặt vãnh nhưng lúc nào cũng thương nhau nhất đấy Sensei.",
+		],
+		"headpat_reactions": [
+			"Ưmm~ Tay Sensei êm quá đi mất! Nonomi thích được xoa đầu lắm ạ~",
+			"Ehehe~ Sensei cứ khen thế làm em ngại quá trời luôn!",
+		],
+		"cheek_pinch_reactions": [
+			"Ủa kìa Sensei~ Má em có giống bánh mochi lắm không ạ?",
+		],
+		"gift_reactions": {
+			"favorite": "Woa!! Thẻ Vàng Giới hạn!! Sensei tặng em món đồ hợp gu ghê luôn, cảm ơn Sensei nhiều lắm!!",
+			"normal": "Cảm ơn món quà đáng yêu của Sensei nha~!",
+		},
+		"feed_reactions": {
+			"favorite": "Matcha Parfait ngọt thanh mát lạnh luôn! Hạnh phúc quá đi mất Sensei ơi~",
+			"normal": "Món ăn ngon lắm ạ! Em có thêm năng lượng rồi nè!",
+		},
+		"farewell_line": "Tạm biệt Sensei nha~! Khi nào cần quét sạch địch cứ gọi Nonomi nhé!",
+		"combat_stats": {
+			"hp": 1380, "atk": 175, "def": 70, "speed": 4.6, "range": 12.5,
+			"ex_skill_name": "Minigun Sweep (Quét Nón Rộng)",
+			"ex_skill_cost": 4,
+			"ex_skill_desc": "Quét hỏa lực súng máy hình nón rộng 75° phá công sự và gây sát thương lớn.",
+		},
+		"momotalk_threads": [
+			{
+				"id": "nonomi_momo_1",
+				"unlock_bond_level": 1,
+				"student_message": "Sensei ơi~ Trạm xe buýt trước cổng Abydos vừa mở lại tuyến chạy thẳng về Schale rồi đấy ạ!",
+				"replies": [
+					{"id": "r1", "text": "Tuyệt quá, hôm nay Sensei sẽ ghé thăm CLB Abydos ngay!", "student_reply": "Hoan hô!! Em pha sẵn trà đá chờ Sensei tại phòng CLB luôn nha~", "bond_exp": 15},
+					{"id": "r2", "text": "Cảm ơn Nonomi, nhớ rủ cả Serika và Ayane nghỉ trưa nhé!", "student_reply": "Vâng ạ~ Em đặt sẵn 5 suất mì tại quán Master Shiba rồi nè!", "bond_exp": 15},
+				],
+			},
+			{
+				"id": "nonomi_momo_2",
+				"unlock_bond_level": 4,
+				"student_message": "Sensei thích ăn kem parfait vị trà xanh hay dâu tây nhất ạ? Để lần tới em khao Sensei!",
+				"replies": [
+					{"id": "r1", "text": "Vị nào Nonomi chọn Sensei cũng thấy ngon hết!", "student_reply": "Ehehe~ Nghe câu này của Sensei là vui cả tuần luôn đó!", "bond_exp": 20},
+				],
+			},
+		],
+		"bond_quests": {
+			5: {"level": 5, "title": "Chuyến đi mua sắm cùng Nonomi", "description": "Cùng Nonomi chọn đồ dùng mới cho phòng CLB Abydos.", "reward_card_id": "nonomi_heavy_barrel", "reward_card_name": "Nòng Súng Máy Nặng (+Sát thương MG)"},
+			10: {"level": 10, "title": "Nụ cười rạng rỡ giữa bão cát", "description": "Trò chuyện riêng về lý do Nonomi luôn lạc quan giữ tinh thần nhóm.", "reward_card_id": "nonomi_wide_sweep", "reward_card_name": "Quét Rộng 90° (+Góc Minigun)"},
+			15: {"level": 15, "title": "Bí mật chiếc Thẻ Vàng", "description": "Lắng nghe câu chuyện gia đình và quyết tâm gắn bó với Abydos.", "reward_card_id": "nonomi_gold_ammo", "reward_card_name": "Đạn Cao cấp (+Xuyên giáp & Tốc bắn)"},
+			20: {"level": 20, "title": "Ánh nắng vĩnh cửu ở Abydos", "description": "Cam kết đồng hành cùng Sensei xây dựng lại trường Abydos.", "reward_card_id": "nonomi_unlimited_fire", "reward_card_name": "Hỏa lực Vô tận (-Cost Minigun Sweep)"},
+		},
+	},
+	"ayane": {
+		"id": "ayane",
+		"student_name": "Ayane",
+		"full_name": "Okusora Ayane",
+		"club": "Abydos Foreclosure Task Force",
+		"school": "ABYDOS",
+		"role": StudentData.CombatRole.BUFFER,
+		"squad_slot": StudentData.SquadSlot.SPECIAL,
+		"weapon_class": "HG",
+		"base_hp": 1160,
+		"base_atk": 145,
+		"base_def": 68,
+		"base_speed": 4.8,
+		"attack_range": 11.0,
+		"body_color": Color(0.22, 0.34, 0.56),
+		"accent_color": Color(0.86, 0.24, 0.28),
+		"halo_color": Color(0.48, 0.88, 1.0),
+		"favorite_gift": "antique_teacup",
+		"favorite_food": "tea",
+		"skins": [
+			{"id": "default", "label": "Đồng phục Thư ký Abydos", "body_color": Color(0.22, 0.34, 0.56), "accent_color": Color(0.86, 0.24, 0.28), "halo_color": Color(0.48, 0.88, 1.0)},
+			{"id": "casual", "label": "Đồ bơi Hè (Swimsuit)", "body_color": Color(0.32, 0.72, 0.96), "accent_color": Color(0.96, 0.98, 1.0), "halo_color": Color(0.62, 0.95, 1.0)},
+			{"id": "tactical", "label": "Phi công Drone Chi viện", "body_color": Color(0.18, 0.22, 0.32), "accent_color": Color(0.25, 0.78, 0.92), "halo_color": Color(0.48, 0.88, 1.0)},
+		],
+		"greetings": {
+			"MORNING": "Chào buổi sáng Sensei! Báo cáo ngân sách và lộ trình tuần tra sáng nay đã sẵn sàng rồi ạ.",
+			"AFTERNOON": "Xin chào Sensei! Độ ẩm sa mạc trưa nay rất thấp, Sensei nhớ uống đủ nước nhé.",
+			"EVENING": "Chiều muộn rồi ạ... Em vừa tổng hợp xong hóa đơn tiệm mì cho cả nhóm.",
+			"NIGHT": "Khuya rồi Sensei ơi! Đừng để quá 3 giờ sáng kẻo mai giảm mất AP đấy ạ.",
+		},
+		"talk_lines": [
+			"Chỉ cần có dữ liệu tọa độ từ Sensei, kiện hàng tiếp tế y tế của em sẽ hạ cánh chính xác từng mét!",
+			"Đôi khi các chị trong CLB hành động cảm tính lắm... nhưng cũng nhờ thế mà mọi người luôn tin tưởng nhau.",
+			"Em vừa hiệu chỉnh xong bản đồ khu vực Abydos gửi qua terminal cho Sensei rồi đó ạ.",
+		],
+		"headpat_reactions": [
+			"Ơ... Sensei đột ngột xoa đầu thế này làm lệch kính em mất rồi ạ... nhưng ấm lắm.",
+			"Vâng, em sẽ cố gắng hỗ trợ tốt hơn nữa ạ Sensei!",
+		],
+		"cheek_pinch_reactions": [
+			"Sensei! Đừng kéo má lúc em đang đọc bảng số liệu chứ ạ!!",
+		],
+		"gift_reactions": {
+			"favorite": "Tách trà cổ điển này tinh xảo quá!! Em cảm ơn Sensei rất nhiều, em sẽ dùng mỗi tối trực!",
+			"normal": "Món quà thiết thực lắm ạ, cảm ơn Sensei!",
+		},
+		"feed_reactions": {
+			"favorite": "Trà xanh thảo mộc ấm dịu cực kỳ dễ chịu... Em tỉnh táo hẳn ra rồi Sensei!",
+			"normal": "Cảm ơn bữa ăn của Sensei, vị vừa miệng lắm ạ!",
+		},
+		"farewell_line": "Chúc Sensei lên đường an toàn! Khi nào cần hỗ trợ không kích cứ gọi em qua bộ đàm nhé.",
+		"combat_stats": {
+			"hp": 1160, "atk": 145, "def": 68, "speed": 4.8, "range": 11.0,
+			"ex_skill_name": "Air-Drop Supply (Tiếp tế & Buff)",
+			"ex_skill_cost": 3,
+			"ex_skill_desc": "Thả kiện hàng y tế hồi phục HP và tăng +20% ATK/DEF trong 12 giây cho đồng đội trong vùng.",
+		},
+		"momotalk_threads": [
+			{
+				"id": "ayane_momo_1",
+				"unlock_bond_level": 1,
+				"student_message": "Thưa Sensei, em vừa đồng bộ tuyến xe buýt Schale ↔ Abydos lên ứng dụng MAP trên máy của Sensei rồi ạ.",
+				"replies": [
+					{"id": "r1", "text": "Tuyệt vời quá Ayane, Sensei thử ghé Abydos ngay đây!", "student_reply": "Vâng ạ! Khi xuống trạm sẽ thấy ngay tiệm mì Master Shiba và lối vào sân trường đó Sensei.", "bond_exp": 15},
+					{"id": "r2", "text": "Em làm việc chu đáo thật đấy, nhớ nghỉ ngơi nhé.", "student_reply": "Được Sensei khen là em hết mệt ngay ạ!", "bond_exp": 15},
+				],
+			},
+			{
+				"id": "ayane_momo_2",
+				"unlock_bond_level": 4,
+				"student_message": "Kiện hàng Air-Drop mới đã tăng tải trọng, giờ có thể thả kèm hộp đạn tăng ATK cho cả đội hình luôn ạ.",
+				"replies": [
+					{"id": "r1", "text": "Nhờ có Ayane mà đội hình Abydos toàn diện hơn hẳn!", "student_reply": "Em rất vinh dự được làm hậu phương vững chắc cho Sensei và mọi người ạ!", "bond_exp": 20},
+				],
+			},
+		],
+		"bond_quests": {
+			5: {"level": 5, "title": "Hồ sơ Kế toán Đặc biệt", "description": "Giúp Ayane kiểm toán khoản nợ khổng lồ của trường Abydos.", "reward_card_id": "ayane_supply_crate", "reward_card_name": "Kiện Tiếp tế Kép (+Lượng hồi máu)"},
+			10: {"level": 10, "title": "Phía sau Cặp kính Tròn", "description": "Trò chuyện cùng Ayane khi cô tháo kính nghỉ ngơi.", "reward_card_id": "ayane_tactical_radio", "reward_card_name": "Bộ đàm Tác chiến (+Thời gian Buff ATK/DEF)"},
+			15: {"level": 15, "title": "Tọa độ Không kích Hoàn hảo", "description": "Thử nghiệm hệ thống điều phối trực thăng và drone chi viện.", "reward_card_id": "ayane_medevac_beacon", "reward_card_name": "Đèn hiệu Cấp cứu (+Phạm vi Air-Drop)"},
+			20: {"level": 20, "title": "Ngày Abydos Phục hưng", "description": "Cùng Ayane hoạch định tương lai tươi sáng cho ngôi trường thân yêu.", "reward_card_id": "ayane_overlord_support", "reward_card_name": "Chi viện Toàn diện (Hồi máu & Buff Siêu cấp)"},
+		},
+	},
 }
 
 const _MASCOT_PROFILES: Dictionary = {
@@ -696,6 +909,7 @@ const _MASCOT_PROFILES: Dictionary = {
 		"student_name": "Arona",
 		"full_name": "Arona (Shittim Chest OS)",
 		"club": "Shittim Chest Virtual Classroom",
+		"school": "SCHALE",
 		"role": StudentData.CombatRole.BUFFER,
 		"squad_slot": StudentData.SquadSlot.SPECIAL,
 		"weapon_class": "OS",
@@ -754,6 +968,7 @@ const _MASCOT_PROFILES: Dictionary = {
 		"student_name": "Plana",
 		"full_name": "Plana (A.R.O.N.A. Subsystem)",
 		"club": "Shittim Chest Virtual Classroom",
+		"school": "SCHALE",
 		"role": StudentData.CombatRole.BUFFER,
 		"squad_slot": StudentData.SquadSlot.SPECIAL,
 		"weapon_class": "OS",
@@ -824,6 +1039,55 @@ func get_all_student_ids(mod_loader: Node = null) -> Array[String]:
 					mod_ids.append(sid)
 			mod_ids.sort()
 			ids.append_array(mod_ids)
+	return ids
+
+func get_school_student_ids(school_id: String, mod_loader: Node = null) -> Array[String]:
+	var target: String = school_id.strip_edges().to_upper()
+	var out: Array[String] = []
+	if target.is_empty():
+		return out
+	for sid in get_all_student_ids(mod_loader):
+		var prof: Dictionary = get_student_profile(sid, mod_loader)
+		var sch: String = str(prof.get("school", "")).strip_edges().to_upper()
+		if sch == target:
+			out.append(sid)
+	return out
+
+func get_schale_office_visitor_ids(save_mgr: Node = null, mod_loader: Node = null) -> Array[String]:
+	var ids: Array[String] = []
+	for bid in SCHALE_INITIAL_VISITOR_IDS:
+		ids.append(bid)
+	var ml: Node = _resolve_mod_loader(mod_loader)
+	var mod_dict: Dictionary = {}
+	if ml != null and (&"loaded_students" in ml):
+		var lv: Variant = ml.get(&"loaded_students")
+		if lv is Dictionary:
+			mod_dict = lv as Dictionary
+
+	if save_mgr != null and is_instance_valid(save_mgr):
+		if &"unlocked_hub_students" in save_mgr:
+			var unl: Variant = save_mgr.get(&"unlocked_hub_students")
+			if unl is Array:
+				for raw_u in (unl as Array):
+					var uid: String = str(raw_u).strip_edges().to_lower()
+					if not uid.is_empty() and not ids.has(uid) and (_BUILTIN_PROFILES.has(uid) or mod_dict.has(uid)):
+						ids.append(uid)
+		if &"invited_office_students" in save_mgr:
+			var inv: Variant = save_mgr.get(&"invited_office_students")
+			if inv is Array:
+				for raw_i in (inv as Array):
+					var iid: String = str(raw_i).strip_edges().to_lower()
+					if not iid.is_empty() and not ids.has(iid) and (_BUILTIN_PROFILES.has(iid) or mod_dict.has(iid)):
+						ids.append(iid)
+
+	if not mod_dict.is_empty():
+		var mod_ids: Array[String] = []
+		for raw_id in mod_dict.keys():
+			var sid: String = str(raw_id)
+			if not sid.is_empty() and not ids.has(sid):
+				mod_ids.append(sid)
+		mod_ids.sort()
+		ids.append_array(mod_ids)
 	return ids
 
 func get_student_profile(student_id: String, mod_loader: Node = null) -> Dictionary:
@@ -1110,6 +1374,8 @@ func get_gift_craft_recipes() -> Array[Dictionary]:
 		{"id": "first_aid_stickers", "material_cost": 1, "credit_cost": 150},
 		{"id": "precision_toolkit", "material_cost": 1, "credit_cost": 150},
 		{"id": "herbal_tea_set", "material_cost": 1, "credit_cost": 150},
+		{"id": "gold_card", "material_cost": 1, "credit_cost": 150},
+		{"id": "antique_teacup", "material_cost": 1, "credit_cost": 150},
 	]
 	for entry in list:
 		var meta: Dictionary = get_item_meta(str(entry["id"]))
@@ -1154,6 +1420,7 @@ func _build_mod_student_profile(sd: StudentData, mod_loader: Node = null) -> Dic
 		"student_name": sname,
 		"full_name": sname,
 		"club": str(extra.get("club", "Kivotos Guest Student (Mod)")),
+		"school": str(extra.get("school", "MOD")).strip_edges().to_upper(),
 		"role": sd.role,
 		"squad_slot": sd.squad_slot,
 		"weapon_class": str(extra.get("weapon_class", "AR")),

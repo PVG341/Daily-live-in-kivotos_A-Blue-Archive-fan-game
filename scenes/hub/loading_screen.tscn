@@ -1,5 +1,23 @@
 [gd_scene format=3]
 
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="1_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.06, 0.13, 0.24, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.22, 0.78, 1, 0.85)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
 [node name="LoadingScreen" type="CanvasLayer"]
 layer = 100
 
@@ -9,33 +27,58 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.06, 0.08, 0.14, 1)
+mouse_filter = 2
+theme = ExtResource("1_theme")
+color = Color(0.03, 0.08, 0.16, 0.94)
 
-[node name="TipLabel" type="Label" parent="."]
-anchors_preset = 12
-anchor_top = 1.0
+[node name="CenterContainer" type="CenterContainer" parent="Background"]
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 64.0
-offset_top = -140.0
-offset_right = -64.0
-offset_bottom = -90.0
 grow_horizontal = 2
-grow_vertical = 0
-text = "Loading Kivotos..."
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CardPanel" type="PanelContainer" parent="Background/CenterContainer"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Background/CenterContainer/CardPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="BadgeLabel" type="Label" parent="Background/CenterContainer/CardPanel/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.38, 0.86, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "✦ S.C.H.A.L.E TRANSIT NETWORK ✦"
 horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
 
-[node name="LoadingBar" type="ProgressBar" parent="."]
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 128.0
-offset_top = -72.0
-offset_right = -128.0
-offset_bottom = -44.0
-grow_horizontal = 2
-grow_vertical = 0
-value = 0.0
+[node name="ZoneTitleLabel" type="Label" parent="Background/CenterContainer/CardPanel/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"SchaleTitleLabel"
+theme_override_font_sizes/font_size = 24
+text = "Đang di chuyển trong Kivotos..."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="LoadingBar" type="ProgressBar" parent="Background/CenterContainer/CardPanel/VBoxContainer"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+mouse_filter = 2
+value = 40.0
+
+[node name="TipLabel" type="Label" parent="Background/CenterContainer/CardPanel/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.84, 0.92, 1, 0.95)
+theme_override_font_sizes/font_size = 14
+text = "Mẹo: Dùng Bản đồ Thế giới trên Tablet [Tab] hoặc Trạm Xe buýt để di chuyển nhanh giữa Schale và Abydos."
+horizontal_alignment = 1
+autowrap_mode = 3

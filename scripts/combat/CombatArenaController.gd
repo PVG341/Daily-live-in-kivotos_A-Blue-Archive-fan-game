@@ -758,9 +758,30 @@ func _setup_default_squad() -> void:
 	sp_serina.squad_slot = StudentData.SquadSlot.SPECIAL
 	sp_serina.skills = [sk_heal]
 
+	var sk_airdrop := SkillData.new()
+	sk_airdrop.id = "ex_airdrop_supply"
+	sk_airdrop.name = "Air-Drop Supply (3)"
+	sk_airdrop.cost = 3
+	sk_airdrop.cooldown = 8.0
+	sk_airdrop.aoe_radius = 6.5
+	sk_airdrop.cast_range = 20.0
+	sk_airdrop.min_range = 0.0
+	sk_airdrop.aoe_shape = "CIRCLE"
+	sk_airdrop.requires_los = false
+	sk_airdrop.effect_type = "HEAL_BUFF"
+	sk_airdrop.caster_id = "ayane"
+	sk_airdrop.caster_name = "Ayane"
+
+	var sp_ayane := StudentData.new()
+	sp_ayane.id = "ayane"
+	sp_ayane.student_name = "Ayane"
+	sp_ayane.squad_slot = StudentData.SquadSlot.SPECIAL
+	sp_ayane.skills = [sk_airdrop]
+
 	var builtin_specials: Dictionary = {
 		"hibiki": sp_hibiki,
 		"serina": sp_serina,
+		"ayane": sp_ayane,
 	}
 	var wanted_specials: Array = active_run_config.get("special_ids", [])
 	if wanted_specials.is_empty():
@@ -827,6 +848,24 @@ func _setup_default_squad() -> void:
 	sk_railgun_beam.caster_id = "shiroko"
 	sk_railgun_beam.caster_name = "Shiroko"
 
+	var sk_minigun_sweep := SkillData.new()
+	sk_minigun_sweep.id = "ex_minigun_sweep"
+	sk_minigun_sweep.name = "Minigun Sweep (4)"
+	sk_minigun_sweep.cost = 4
+	sk_minigun_sweep.cooldown = 7.5
+	sk_minigun_sweep.aoe_radius = 13.5
+	sk_minigun_sweep.cast_range = 13.5
+	sk_minigun_sweep.min_range = 0.0
+	sk_minigun_sweep.aoe_shape = "CONE"
+	sk_minigun_sweep.cone_angle_deg = 75.0
+	sk_minigun_sweep.requires_los = false
+	sk_minigun_sweep.pierce_walls = true
+	sk_minigun_sweep.penetration_power = 2
+	sk_minigun_sweep.wall_damage = 850
+	sk_minigun_sweep.effect_type = "DAMAGE"
+	sk_minigun_sweep.caster_id = "nonomi"
+	sk_minigun_sweep.caster_name = "Nonomi"
+
 	special_students = chosen_specials
 	ex_skill_system.set_special_students(special_students)
 
@@ -835,9 +874,11 @@ func _setup_default_squad() -> void:
 		ex_skill_system.register_skill(sk_shotgun_breach)
 	if wanted_strikers.is_empty() or wanted_strikers.has("shiroko"):
 		ex_skill_system.register_skill(sk_railgun_beam)
+	if wanted_strikers.has("nonomi"):
+		ex_skill_system.register_skill(sk_minigun_sweep)
 	for st_raw in wanted_strikers:
 		var st_id: String = str(st_raw)
-		if st_id in ["hoshino", "shiroko", "serika", "hanae"]:
+		if st_id in ["hoshino", "shiroko", "serika", "hanae", "nonomi"]:
 			continue
 		var mod_st: StudentData = _get_loaded_mod_student(st_id)
 		if mod_st != null and not mod_st.skills.is_empty() and mod_st.skills[0] != null:
@@ -884,6 +925,7 @@ func _spawn_persistent_strikers() -> void:
 		"shiroko": {"id": "shiroko", "name": "Shiroko", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "SR", "hp": 1250, "atk": 260, "def": 60, "speed": 5.3, "range": 16.5, "atk_cd": 1.55, "proj_speed": 38.0, "pen": 2, "wall_dmg": 55, "shield": 0.0, "aoe": false, "aoe_rad": 2.0, "color": Color(0.32, 0.72, 0.96), "halo": Color(0.35, 0.88, 1.0)},
 		"serika": {"id": "serika", "name": "Serika", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "ARTILLERY", "hp": 1180, "atk": 195, "def": 55, "speed": 5.0, "range": 13.5, "atk_cd": 1.40, "proj_speed": 22.0, "pen": 1, "wall_dmg": 65, "shield": 0.0, "aoe": true, "aoe_rad": 2.8, "color": Color(0.28, 0.28, 0.36), "halo": Color(0.95, 0.35, 0.45)},
 		"hanae": {"id": "hanae", "name": "Hanae", "role": StudentData.CombatRole.HEALER, "hp": 1100, "weapon_class": "HG", "atk": 130, "def": 55, "speed": 4.8, "range": 10.0, "atk_cd": 1.15, "proj_speed": 24.0, "pen": 0, "wall_dmg": 18, "shield": 0.0, "aoe": false, "aoe_rad": 2.0, "color": Color(0.95, 0.82, 0.45), "halo": Color(0.55, 1.0, 0.65)},
+		"nonomi": {"id": "nonomi", "name": "Nonomi", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "MG", "hp": 1380, "atk": 175, "def": 70, "speed": 4.6, "range": 12.5, "atk_cd": 0.72, "proj_speed": 30.0, "pen": 1, "wall_dmg": 55, "shield": 0.0, "aoe": true, "aoe_rad": 2.4, "color": Color(0.96, 0.88, 0.56), "halo": Color(0.56, 0.96, 0.68)},
 	}
 
 	var wanted_ids: Array = active_run_config.get("striker_ids", [])
@@ -1579,6 +1621,7 @@ func _finish_run(victory: bool) -> void:
 		result_panel.visible = true
 
 func _tick_striker(striker: CombatUnitScript, delta: float, allies: Array, enemies: Array) -> void:
+	striker.tick_temporary_buff(delta)
 	var uid: int = striker.get_instance_id()
 	var cd: float = maxf(0.0, float(_unit_cooldowns.get(uid, 0.0)) - delta)
 	_unit_cooldowns[uid] = cd
@@ -1695,7 +1738,7 @@ func _tick_striker(striker: CombatUnitScript, delta: float, allies: Array, enemi
 				if dist > eff_range:
 					_navigate_unit_toward(striker, ally.position, delta)
 				elif cd <= 0.0 and ally.current_hp < ally.max_hp:
-					ally.heal(striker.atk * 2)
+					ally.heal(striker.get_effective_atk() * 2)
 					_unit_cooldowns[uid] = STRIKER_ATTACK_COOLDOWN
 		"TAKE_COVER_AND_ENGAGE":
 			var cp: Variant = decision.get("cover", null)
@@ -1773,6 +1816,10 @@ func _fire_striker_shot(striker: CombatUnitScript, enemy: CombatUnitScript, uid:
 				t_col = Color(1.0, 0.45, 0.20, 0.92)
 				t_width = 0.13
 				sfx_id = "explosion"
+			"MG":
+				t_col = Color(0.95, 0.86, 0.32, 0.90)
+				t_width = 0.10
+				sfx_id = "shot_ar"
 		feel_manager.spawn_tracer(origin_pt, target_pt, t_col, t_width, 0.14)
 		feel_manager.play_sfx(sfx_id, -10.0)
 	_unit_cooldowns[uid] = maxf(0.25, striker.attack_cooldown)
@@ -2651,13 +2698,21 @@ func _find_caster_striker(caster_id: String) -> CombatUnitScript:
 			return cu
 	return null
 
+func _is_special_caster(caster_id: String) -> bool:
+	if caster_id.is_empty():
+		return false
+	for sp in special_students:
+		if sp != null and sp.id == caster_id:
+			return true
+	return false
+
 func _begin_special_skill_targeting(skill_index: int) -> void:
 	if ex_skill_system == null or targeting_overlay == null:
 		return
 	if skill_index < 0 or skill_index >= ex_skill_system.registered_skills.size():
 		return
 	var sk := ex_skill_system.registered_skills[skill_index]
-	if not sk.caster_id.is_empty() and not squad_units.is_empty():
+	if not sk.caster_id.is_empty() and not _is_special_caster(sk.caster_id) and not squad_units.is_empty():
 		var caster_unit: CombatUnitScript = _find_caster_striker(sk.caster_id)
 		if caster_unit == null or not caster_unit.is_alive:
 			var label_name: String = sk.caster_name if not sk.caster_name.is_empty() else sk.caster_id.capitalize()
@@ -2690,7 +2745,7 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 	if skill == null:
 		return
 	var caster_unit: CombatUnitScript = _find_caster_striker(skill.caster_id)
-	if not skill.caster_id.is_empty() and not squad_units.is_empty() and (caster_unit == null or not caster_unit.is_alive):
+	if not skill.caster_id.is_empty() and not _is_special_caster(skill.caster_id) and not squad_units.is_empty() and (caster_unit == null or not caster_unit.is_alive):
 		return
 	if caster_unit != null and caster_unit.is_alive:
 		caster_unit.update_facing_toward(target_pos)
@@ -2706,6 +2761,21 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 			feel_manager.trigger_feedback("SMALL", target_pos, camera_rig)
 			feel_manager.play_sfx("heal", -6.0)
 		_update_status_banner("EX Skill Cast: %s (Healed allies!)" % skill.name)
+		return
+
+	if skill.effect_type == "HEAL_BUFF":
+		for unit in _get_living_strikers():
+			var s := unit as CombatUnitScript
+			if skill.is_point_inside_aoe(caster_origin, target_pos, s.position):
+				s.heal(360)
+				s.apply_temporary_buff(1.20, 1.20, 12.0)
+				if health_bar_overlay != null:
+					health_bar_overlay.spawn_floating_text(s.position + Vector3(0.0, 1.5, 0.0), "📦 +360 & +20% ATK/DEF", Color(0.45, 0.95, 1.0), true)
+		if feel_manager != null:
+			feel_manager.spawn_explosion_burst(target_pos, maxf(1.5, skill.aoe_radius), Color(0.32, 0.88, 1.0), 0.38)
+			feel_manager.trigger_feedback("SMALL", target_pos, camera_rig)
+			feel_manager.play_sfx("heal", -6.0)
+		_update_status_banner("EX Skill Cast: %s (Air-Drop Heal & +20%% ATK/DEF!)" % skill.name)
 		return
 
 	var shape: String = skill.aoe_shape.to_upper()

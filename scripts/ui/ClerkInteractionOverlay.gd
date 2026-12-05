@@ -12,7 +12,9 @@ var is_closing_farewell: bool = false
 var walk_away_distance: float = 3.8
 var current_clerk: Node = null
 var current_sensei: Node = null
+var last_clerk_type: String = "ANGEL24_CLERK"
 
+var _speaker_name: String = "Sora — Angel 24"
 var _farewell_timer: float = 0.0
 var _static_wired: bool = false
 
@@ -31,12 +33,24 @@ func open_for_clerk(clerk_npc: Node, sensei_ref: Node = null) -> bool:
 	_farewell_timer = 0.0
 	visible = true
 
+	last_clerk_type = str(clerk_npc.call(&"get_interaction_type")) if clerk_npc.has_method(&"get_interaction_type") else "ANGEL24_CLERK"
+	_speaker_name = str(clerk_npc.call(&"get_clerk_display_name")) if clerk_npc.has_method(&"get_clerk_display_name") else "Sora — Angel 24"
+	var header_text: String = str(clerk_npc.call(&"get_header_title")) if clerk_npc.has_method(&"get_header_title") else "SORA  •  ANGEL 24 (TẦNG 1)"
+	var shop_btn_text: String = str(clerk_npc.call(&"get_shop_button_text")) if clerk_npc.has_method(&"get_shop_button_text") else "🛒 Mua hàng (Cửa hàng Tiếp tế)"
+
+	var header_lbl := find_child("HeaderLabel", true, false) as Label
+	if header_lbl != null:
+		header_lbl.text = header_text
+	var shop_btn := find_child("OpenShopButton", true, false) as Button
+	if shop_btn != null:
+		shop_btn.text = shop_btn_text
+
 	var tod: String = "MORNING"
 	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 	if dcm != null and dcm.has_method(&"get_time_of_day"):
 		tod = str(dcm.call(&"get_time_of_day"))
-	var greet: String = str(clerk_npc.call(&"get_greeting_line", tod)) if clerk_npc.has_method(&"get_greeting_line") else "Chào mừng Sensei tới Angel 24!"
-	_set_dialogue("Sora — Angel 24", greet)
+	var greet: String = str(clerk_npc.call(&"get_greeting_line", tod)) if clerk_npc.has_method(&"get_greeting_line") else "Chào mừng Sensei!"
+	_set_dialogue(_speaker_name, greet)
 	_update_dropdown_screen_position()
 	overlay_opened.emit()
 	return true
@@ -54,10 +68,10 @@ func close_overlay() -> void:
 func trigger_talk() -> String:
 	if not is_open or current_clerk == null or not is_instance_valid(current_clerk):
 		return ""
-	var line: String = str(current_clerk.call(&"get_next_chat_line")) if current_clerk.has_method(&"get_next_chat_line") else "Hôm nay Angel 24 có nhiều hàng mới lắm ạ!"
+	var line: String = str(current_clerk.call(&"get_next_chat_line")) if current_clerk.has_method(&"get_next_chat_line") else "Hôm nay có nhiều món mới lắm ạ!"
 	if current_clerk.has_method(&"play_reaction"):
 		current_clerk.call(&"play_reaction")
-	_set_dialogue("Sora — Angel 24", line)
+	_set_dialogue(_speaker_name, line)
 	return line
 
 func trigger_open_shop() -> void:
@@ -72,7 +86,7 @@ func trigger_leave() -> void:
 	is_closing_farewell = true
 	_farewell_timer = 0.72
 	var bye: String = str(current_clerk.call(&"get_farewell_line")) if (current_clerk != null and is_instance_valid(current_clerk) and current_clerk.has_method(&"get_farewell_line")) else "Hẹn gặp lại Sensei!"
-	_set_dialogue("Sora — Angel 24", bye)
+	_set_dialogue(_speaker_name, bye)
 	var panel := find_child("DropdownAnchorPanel", true, false) as Control
 	if panel != null:
 		panel.visible = false

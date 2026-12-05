@@ -404,3 +404,23 @@ Trước khi chuyển sang Phase 5, toàn bộ 60 scripts GDScript và 22 bộ t
 
 
 
+
+---
+
+## 21. Phase 5A — Content & Semi-Open World (Abydos District & World Map)
+
+### Hoàn thành:
+- **Mở rộng Roster & Nhóm Trường học (`ABYDOS`):**
+  - Bổ sung **Nonomi** (Striker `MG`, EX `Minigun Sweep (4)` hình nón 75°, skin `Nonomi.glb` / `Nonomi (Swimsuit).glb`) và **Ayane** (Special `BUFFER`, EX `Air-Drop Supply (3)` hồi `360 HP` + buff `+20% ATK/DEF` trong `12s` via `CombatUnit.apply_temporary_buff()` & `tick_temporary_buff()`, skin `Ayane.glb` / `Ayane (Swimsuit).glb`) vào `StudentCatalogService`, `ModelAssetLoader`, `SortieDispatchService`, và `CombatArenaController` (gồm `_is_special_caster()` tránh chặn nhầm Special EX skill).
+  - Thêm thẻ trường học (`school`) cho toàn bộ profile và hàm `get_school_student_ids()`, `get_schale_office_visitor_ids()` (giữ nguyên pool `6` học sinh Schale Office ban đầu cho tới khi mở khóa thêm học sinh qua Abydos/MomoTalk).
+  - Bổ sung vật phẩm/quà tặng mới: `gold_card`, `antique_teacup`, `jumbo_chashu_ramen`, `desert_relic`, kèm công thức chế tạo quà.
+- **Kivotos 2D World Map, Fast Travel & Loading Transition:**
+  - Tạo [WorldMapCatalog.gd](scripts/hub/WorldMapCatalog.gd) định nghĩa các khu vực đã mở (`schale_building`, `schale_office`, `abydos_academy`) và district xem trước bị khóa cho Phase 5B (`gehenna_district`, `millennium_tower`, `trinity_campus`), kèm tính thời gian di chuyển (`0.0h` nội quận Schale, `+0.5h` liên quận `SCHALE <-> ABYDOS`, `0 AP`) và kiểm tra giới nghiêm `03:00 AM`.
+  - Nâng cấp [loading_screen.tscn](scenes/hub/loading_screen.tscn) và [ZoneTransitionManager.gd](scripts/hub/ZoneTransitionManager.gd) giữ đồng bộ scene transition ở headless đồng thời hỗ trợ overlay Clean-Tech + fade tween mượt khi chạy tương tác.
+  - Nâng cấp `MapPanel` trong [phone_os.tscn](scenes/ui/phone_os.tscn) và [PhoneOSManager.gd](scripts/ui/PhoneOSManager.gd) với bản đồ pin 2D tương tác (`MapCanvas`), danh sách điểm dừng động (`MapSpawnButtonsBox`, dùng `CONNECT_DEFERRED`), xác nhận **2-click** cảnh báo giới nghiêm `03:00 AM`, và đồng bộ `select_mission()`.
+- **Abydos District, Tiệm Ramen Shiba Seki & Hoạt động Ngày:**
+  - Xây dựng scene liền mạch [abydos_academy.tscn](scenes/hub/zones/abydos_academy.tscn) gồm Phố sa mạc + Trạm xe buýt (`BUS_STOP`), Quán Ramen Shiba Seki + **Master Shiba** (`ShibaClerkNPC.gd`), Sân trường + 4 điểm nhặt vật tư hằng ngày (`DailyPickupItem.gd` tự hồi mới qua ngày via `EventBus.day_advanced`), và Tòa nhà Hội Foreclosure Task Force (`AbydosMainDoor`, `ClubroomVisibilityZone`, `AbydosRestSofaStation`, `AbydosTaskboardStation` kích hoạt `abydos_desert_defense` / `25 AP`, return về `abydos_clubroom`).
+  - Tạo [RamenShopOverlay.gd](scripts/ui/RamenShopOverlay.gd) & [ramen_shop_overlay.tscn](scenes/ui/ramen_shop_overlay.tscn) cùng nâng cấp [ClerkInteractionOverlay.gd](scripts/ui/ClerkInteractionOverlay.gd) (`last_clerk_type`): cho phép ăn tại quầy cùng học sinh Abydos (`280 Cr`, `+15 AP` 1 lần/ngày, `+Bond EXP`, kích hoạt Dining Buff 1 trận) hoặc mua mì/đồ uống mang về.
+  - Cập nhật [HubSceneController.gd](scripts/hub/HubSceneController.gd), [MainMenuController.gd](scripts/ui/MainMenuController.gd), và [SaveManager.gd](scripts/core/SaveManager.gd) cho đa khu vực (`current_zone`, `unlocked_hub_students`, `collected_daily_pickups`, `claimed_daily_ramen_ap_day`, trạm `BUS_STOP` tại cả Schale & Abydos, lọc visitor theo trường tại Abydos).
+- **Kiểm thử & Xác minh:**
+  - Tạo bộ test mới [tests/test_phase5a_world_map_abydos.gd](tests/test_phase5a_world_map_abydos.gd) và vượt qua toàn bộ **31/31 test suites** headless (`FAILED=0`, `OBJECT_ORPHAN_NODE_COUNT == 0`) cùng smoke check `--quit-after 60` trên cả 5 scene chính.

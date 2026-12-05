@@ -50,6 +50,16 @@ const STUDENT_SKIN_GLB_MAP: Dictionary = {
 		"casual": "Serina (Christmas).glb",
 		"tactical": "Serina.glb",
 	},
+	"nonomi": {
+		"default": "Nonomi.glb",
+		"casual": "Nonomi (Swimsuit).glb",
+		"tactical": "Nonomi.glb",
+	},
+	"ayane": {
+		"default": "Ayane.glb",
+		"casual": "Ayane (Swimsuit).glb",
+		"tactical": "Ayane.glb",
+	},
 	"arona": {
 		"default": "Arona.glb",
 		"casual": "Arona.glb",

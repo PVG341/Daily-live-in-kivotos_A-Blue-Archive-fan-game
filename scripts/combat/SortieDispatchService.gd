@@ -38,6 +38,19 @@ const MISSION_CATALOG: Array[Dictionary] = [
 		"reward_card_id": "shittim_blessing",
 		"description": "Chiến dịch khốc liệt nhất trước Total Assault (Binah/Hod sau Mốc 4-5). Chi phí 40 AP.",
 	},
+	{
+		"id": "abydos_desert_defense",
+		"title": "Bảo vệ Tuyến ống Abydos (Sa mạc)",
+		"mode": "DUNGEON",
+		"difficulty": 2,
+		"ap_cost": 25,
+		"room_count": 4,
+		"reward_credits": 2500,
+		"reward_card_id": "abydos_sandstorm_drill",
+		"default_return_scene": "res://scenes/hub/zones/abydos_academy.tscn",
+		"default_return_spawn": "abydos_clubroom",
+		"description": "Đẩy lùi toán cướp Mũ Bảo Hiểm tại ngoại ô sa mạc Abydos. Chi phí 25 AP.",
+	},
 ]
 
 const DEFAULT_STRIKERS: Array[Dictionary] = [
@@ -45,11 +58,13 @@ const DEFAULT_STRIKERS: Array[Dictionary] = [
 	{"id": "shiroko", "name": "Shiroko", "role": "DAMAGE_DEALER", "weapon_class": "SR", "is_mod": false},
 	{"id": "serika", "name": "Serika", "role": "DAMAGE_DEALER", "weapon_class": "ARTILLERY", "is_mod": false},
 	{"id": "hanae", "name": "Hanae", "role": "HEALER", "weapon_class": "HG", "is_mod": false},
+	{"id": "nonomi", "name": "Nonomi", "role": "DAMAGE_DEALER", "weapon_class": "MG", "is_mod": false},
 ]
 
 const DEFAULT_SPECIALS: Array[Dictionary] = [
 	{"id": "hibiki", "name": "Hibiki", "role": "DAMAGE_DEALER", "skill": "Missile Barrage (3)", "is_mod": false},
 	{"id": "serina", "name": "Serina", "role": "HEALER", "skill": "Team Heal (4)", "is_mod": false},
+	{"id": "ayane", "name": "Ayane", "role": "BUFFER", "skill": "Air-Drop Supply (3)", "is_mod": false},
 ]
 
 ## Returns all mission definitions in the sortie catalog.
@@ -132,7 +147,8 @@ func validate_and_launch_sortie(
 	day_cycle: Node,
 	transition_mgr: Node,
 	return_scene: String = "res://scenes/hub/zones/schale_building.tscn",
-	perform_transition: bool = true
+	perform_transition: bool = true,
+	return_spawn: String = ""
 ) -> Dictionary:
 	var mission: Dictionary = get_mission_by_id(mission_id)
 	if mission.is_empty():
@@ -154,6 +170,8 @@ func validate_and_launch_sortie(
 	if final_strikers.is_empty():
 		for d in DEFAULT_STRIKERS:
 			final_strikers.append(str(d["id"]))
+			if final_strikers.size() >= 4:
+				break
 
 	var final_specials: Array[String] = []
 	for sp_raw in special_ids:
@@ -165,6 +183,8 @@ func validate_and_launch_sortie(
 	if final_specials.is_empty():
 		for d in DEFAULT_SPECIALS:
 			final_specials.append(str(d["id"]))
+			if final_specials.size() >= 2:
+				break
 
 	var ap_cost: int = int(mission.get("ap_cost", 20))
 	if day_cycle != null and is_instance_valid(day_cycle) and day_cycle.has_method(&"consume_ap"):
@@ -176,7 +196,13 @@ func validate_and_launch_sortie(
 				"error": "Không đủ AP! Cần %d AP (hiện có %d AP)." % [ap_cost, cur_ap],
 			}
 
-	var eff_return: String = return_scene if not return_scene.is_empty() else "res://scenes/hub/zones/schale_building.tscn"
+	var eff_return: String = return_scene if not return_scene.is_empty() else str(mission.get("default_return_scene", "res://scenes/hub/zones/schale_building.tscn"))
+	var eff_spawn: String = return_spawn.strip_edges()
+	if eff_spawn.is_empty():
+		if eff_return.to_lower().contains("abydos"):
+			eff_spawn = "abydos_clubroom"
+		else:
+			eff_spawn = "office_desk"
 	var cfg: Dictionary = {
 		"mission_id": str(mission["id"]),
 		"mission_title": str(mission["title"]),
@@ -190,7 +216,7 @@ func validate_and_launch_sortie(
 		"striker_ids": final_strikers,
 		"special_ids": final_specials,
 		"return_scene": eff_return,
-		"return_spawn": "office_desk",
+		"return_spawn": eff_spawn,
 		"launched_from_hub": true,
 	}
 

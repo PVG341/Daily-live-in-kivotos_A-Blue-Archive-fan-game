@@ -7,6 +7,7 @@ const ProgressionManagerScript := preload("res://scripts/core/ProgressionManager
 const StudentCatalogServiceScript := preload("res://scripts/hub/StudentCatalogService.gd")
 const BondProgressTrackerScript := preload("res://scripts/intimacy/BondProgressTracker.gd")
 const MissionBtnPrefab := preload("res://scenes/ui/components/mission_card_button.tscn")
+const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
 const ItemRowPrefab := preload("res://scenes/ui/components/item_action_row.tscn")
 const IconGiftTex := preload("res://assets/ui/icons/icon_gift.svg")
 const IconCraftTex := preload("res://assets/ui/icons/icon_craft.svg")
@@ -25,6 +26,7 @@ signal phone_toggled(is_open: bool)
 signal tab_switched(tab_name: String)
 signal skin_changed(student_id: String, skin_id: String)
 signal fast_travel_requested(zone_id: String)
+signal fast_travel_spawn_requested(zone_id: String, spawn_point_id: String)
 signal bgm_track_selected(track_id: String)
 signal sortie_launch_requested(mission_id: String, striker_ids: Array[String], special_ids: Array[String], challenge_modifiers: Array[String])
 signal momotalk_replied(student_id: String, thread_id: String, reply_id: String)
@@ -40,6 +42,11 @@ var active_office_student_ids: Array[String] = []
 
 var _sortie_service := SortieDispatchServiceScript.new()
 var _selected_mission_id: String = "schale_patrol_normal"
+var current_hub_zone_id: String = "schale_building"
+var _selected_map_zone_id: String = "abydos_academy"
+var _pending_curfew_confirm_key: String = ""
+var _map_ui_built: bool = false
+var _pin_buttons: Dictionary = {}
 var _selected_strikers: Array[String] = ["hoshino", "shiroko", "serika", "hanae"]
 var _selected_specials: Array[String] = ["hibiki", "serina"]
 var _selected_modifiers: Array[String] = []
@@ -68,6 +75,7 @@ func _ready() -> void:
 	_build_missions_ui()
 	_build_inventory_ui()
 	_build_contacts_ui()
+	_build_map_ui()
 	_update_tab_panels()
 	refresh_live_panels()
 	_enforce_phone_frame_bounds()
@@ -80,6 +88,8 @@ func toggle() -> bool:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_live_panels()
 		_enforce_phone_frame_bounds()
+	else:
+		_pending_curfew_confirm_key = ""
 	phone_toggled.emit(is_open)
 	return is_open
 
@@ -131,6 +141,7 @@ func refresh_live_panels(day_cycle_override: Node = null, save_mgr_override: Nod
 	_refresh_missions_panel(dcm, save_mgr, mod_loader)
 	_refresh_inventory_panel(save_mgr)
 	_refresh_contacts_panel(save_mgr, mod_loader)
+	_refresh_map_panel(dcm)
 	refresh_bgm_panel()
 
 func _wire_static_tablet_buttons() -> void:
@@ -149,6 +160,9 @@ func _wire_static_tablet_buttons() -> void:
 	var travel_bldg := find_child("TravelBuildingButton", true, false) as Button
 	if travel_bldg != null:
 		travel_bldg.pressed.connect(func() -> void: request_fast_travel("schale_building"))
+	var travel_abydos := find_child("TravelAbydosButton", true, false) as Button
+	if travel_abydos != null:
+		travel_abydos.pressed.connect(func() -> void: request_fast_travel("abydos_academy", "bus_stop"))
 	var travel_off := find_child("TravelOfficeButton", true, false) as Button
 	if travel_off != null:
 		travel_off.pressed.connect(func() -> void: request_fast_travel("schale_office"))
@@ -499,6 +513,9 @@ func _on_craft_gift_pressed(item_id: String, mat_cost: int, credit_cost: int, di
 			status_lbl.modulate = Color(0.85, 0.22, 0.22)
 	refresh_live_panels()
 
+func select_mission(mission_id: String) -> void:
+	_on_mission_selected(mission_id)
+
 func _on_mission_selected(mission_id: String) -> void:
 	_selected_mission_id = mission_id
 	refresh_live_panels()
@@ -750,8 +767,226 @@ func refresh_bgm_panel(audio_override: Node = null) -> void:
 		btn.pressed.connect(func() -> void: select_bgm_track(cap_tid), CONNECT_DEFERRED)
 		mod_box.add_child(btn)
 
-func request_fast_travel(zone_id: String) -> void:
-	fast_travel_requested.emit(zone_id)
+func set_current_hub_zone(zone_id: String) -> void:
+	var clean_id: String = zone_id.strip_edges().to_lower()
+	if clean_id.is_empty():
+		return
+	current_hub_zone_id = clean_id
+	_pending_curfew_confirm_key = ""
+	if _selected_map_zone_id.is_empty() or _selected_map_zone_id == current_hub_zone_id:
+		_selected_map_zone_id = "abydos_academy" if current_hub_zone_id != "abydos_academy" else "schale_building"
+	_refresh_map_panel()
+
+func select_map_zone(zone_id: String, dcm_override: Node = null) -> void:
+	var clean_id: String = zone_id.strip_edges().to_lower()
+	if WorldMapCatalogScript.get_zone_def(clean_id).is_empty():
+		return
+	_selected_map_zone_id = clean_id
+	_pending_curfew_confirm_key = ""
+	_refresh_map_panel(dcm_override)
+
+func _build_map_ui() -> void:
+	if _map_ui_built:
+		return
+	var map_panel := find_child("MapPanel", true, false) as Control
+	if map_panel == null:
+		return
+	_map_ui_built = true
+
+	var canvas := find_child("MapCanvas", true, false) as Control
+	if canvas == null:
+		return
+
+	_clear_box(canvas)
+	_pin_buttons.clear()
+
+	# Stylized transit map backdrop + dashed district connector lines
+	var bg := ColorRect.new()
+	bg.name = "MapBackdrop"
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.color = Color(0.90, 0.96, 1.0, 1.0)
+	canvas.add_child(bg)
+
+	var grid_lbl := Label.new()
+	grid_lbl.name = "MapWatermark"
+	grid_lbl.text = "KIVOTOS INTER-ACADEMY RAIL & BUS NETWORK"
+	grid_lbl.position = Vector2(10.0, 6.0)
+	grid_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid_lbl.add_theme_font_size_override(&"font_size", 11)
+	grid_lbl.modulate = Color(0.24, 0.48, 0.72, 0.55)
+	canvas.add_child(grid_lbl)
+
+	# Route rail line visual connecting Schale Center <-> Abydos District
+	var rail := Line2D.new()
+	rail.name = "TransitRailLines"
+	rail.width = 3.0
+	rail.default_color = Color(0.14, 0.62, 0.92, 0.50)
+	rail.points = PackedVector2Array([
+		Vector2(150.0, 125.0),
+		Vector2(215.0, 145.0),
+		Vector2(355.0, 210.0),
+	])
+	canvas.add_child(rail)
+
+	for zdef in WorldMapCatalogScript.get_all_zones():
+		var zid: String = str(zdef.get("zone_id", ""))
+		var ztitle: String = str(zdef.get("title", zid))
+		var pin_pos: Vector2 = zdef.get("pin_position", Vector2(0.5, 0.5)) as Vector2
+		var btn := Button.new()
+		btn.name = "MapPin_%s" % zid
+		btn.anchor_left = pin_pos.x
+		btn.anchor_right = pin_pos.x
+		btn.anchor_top = pin_pos.y
+		btn.anchor_bottom = pin_pos.y
+		btn.offset_left = -74.0
+		btn.offset_right = 74.0
+		btn.offset_top = -17.0
+		btn.offset_bottom = 17.0
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.text = ztitle
+		var cap_zid: String = zid
+		btn.pressed.connect(func() -> void: select_map_zone(cap_zid), CONNECT_DEFERRED)
+		canvas.add_child(btn)
+		_pin_buttons[zid] = btn
+
+func _refresh_map_panel(dcm_override: Node = null) -> void:
+	if not _map_ui_built:
+		_build_map_ui()
+
+	var dcm: Node = dcm_override if dcm_override != null else (get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null)
+	var cur_hour: float = float(dcm.get(&"current_hour")) if (dcm != null and &"current_hour" in dcm) else 7.0
+
+	var sel_def: Dictionary = WorldMapCatalogScript.get_zone_def(_selected_map_zone_id)
+	if sel_def.is_empty():
+		_selected_map_zone_id = "abydos_academy" if current_hub_zone_id != "abydos_academy" else "schale_building"
+		sel_def = WorldMapCatalogScript.get_zone_def(_selected_map_zone_id)
+
+	for zid in _pin_buttons.keys():
+		var pbtn := _pin_buttons[zid] as Button
+		if pbtn == null or not is_instance_valid(pbtn):
+			continue
+		var zd: Dictionary = WorldMapCatalogScript.get_zone_def(zid)
+		var is_unlocked: bool = bool(zd.get("unlocked", false))
+		var is_here: bool = (zid == current_hub_zone_id)
+		var is_sel: bool = (zid == _selected_map_zone_id)
+		var short_name: String = str(zd.get("title", zid))
+		if short_name.length() > 18:
+			short_name = "%s..." % short_name.substr(0, 15)
+		if is_here:
+			pbtn.text = "★ %s" % short_name
+		elif not is_unlocked:
+			pbtn.text = "🔒 %s" % short_name
+		else:
+			pbtn.text = "📍 %s" % short_name
+		if is_sel:
+			pbtn.theme_type_variation = &"SchaleAccentButton"
+		else:
+			pbtn.theme_type_variation = &""
+		pbtn.modulate = Color(1.0, 1.0, 1.0, 1.0) if is_unlocked else Color(0.68, 0.72, 0.78, 0.90)
+
+	var is_unlocked: bool = bool(sel_def.get("unlocked", false))
+	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_hub_zone_id, _selected_map_zone_id)
+	var curfew_hit: bool = is_unlocked and WorldMapCatalogScript.would_trigger_curfew(cur_hour, travel_hrs)
+
+	var name_lbl := find_child("MapZoneNameLabel", true, false) as Label
+	if name_lbl != null:
+		var suffix: String = "  (Vị trí hiện tại)" if _selected_map_zone_id == current_hub_zone_id else ""
+		name_lbl.text = "%s%s" % [str(sel_def.get("title", _selected_map_zone_id)), suffix]
+
+	var dist_lbl := find_child("MapDistrictBadgeLabel", true, false) as Label
+	if dist_lbl != null:
+		var state_txt: String = "Đã mở khóa" if is_unlocked else "Khóa (Dự kiến Phase 5B)"
+		dist_lbl.text = "%s • %s" % [str(sel_def.get("district_name", "")), state_txt]
+		dist_lbl.modulate = Color(0.08, 0.45, 0.72) if is_unlocked else Color(0.55, 0.40, 0.25)
+
+	var desc_lbl := find_child("MapZoneDescLabel", true, false) as Label
+	if desc_lbl != null:
+		desc_lbl.text = str(sel_def.get("subtitle", ""))
+
+	var cost_lbl := find_child("MapTravelCostLabel", true, false) as Label
+	if cost_lbl != null:
+		if not is_unlocked:
+			cost_lbl.text = "Tuyến xe chưa hoạt động ở phiên bản hiện tại."
+			cost_lbl.modulate = Color(0.55, 0.35, 0.25)
+		elif travel_hrs <= 0.0:
+			cost_lbl.text = "Thời gian: 0.0 giờ (Cùng đặc khu) • Chi phí: 0 AP"
+			cost_lbl.modulate = Color(0.08, 0.55, 0.28)
+		else:
+			cost_lbl.text = "Thời gian: +%.1f giờ (Liên quận) • Chi phí: 0 AP" % travel_hrs
+			cost_lbl.modulate = Color(0.10, 0.42, 0.76)
+
+	var warn_lbl := find_child("MapWarningLabel", true, false) as Label
+	if warn_lbl != null:
+		if curfew_hit:
+			warn_lbl.visible = true
+			if _pending_curfew_confirm_key.begins_with(_selected_map_zone_id + ":"):
+				warn_lbl.text = "⚠ CẢNH BÁO GIỚI NGHIÊM 03:00 AM! Bấm lại điểm dừng để xác nhận di chuyển (sẽ ép ngủ qua hôm sau, 70% AP)!"
+				warn_lbl.modulate = Color(0.88, 0.18, 0.16)
+			else:
+				warn_lbl.text = "⚠ Sắp tới 03:00 AM — Đi xe buýt (+0.5h) sẽ kích hoạt giới nghiêm ngủ gục!"
+				warn_lbl.modulate = Color(0.82, 0.45, 0.05)
+		else:
+			warn_lbl.visible = false
+			warn_lbl.text = ""
+
+	var spawn_box := find_child("MapSpawnButtonsBox", true, false) as VBoxContainer
+	if spawn_box == null:
+		return
+	_clear_box(spawn_box)
+
+	if not is_unlocked:
+		var locked_lbl := Label.new()
+		locked_lbl.text = "Khu vực này hiện đang phong tỏa theo cốt truyện Phase 5B."
+		locked_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		spawn_box.add_child(locked_lbl)
+		return
+
+	var spawns: Array[Dictionary] = WorldMapCatalogScript.get_spawn_points_for_zone(_selected_map_zone_id)
+	for sp in spawns:
+		var sid: String = str(sp.get("id", "default"))
+		var slabel: String = str(sp.get("label", sid))
+		var sbtn := ItemRowPrefab.instantiate() as Button
+		if sbtn == null:
+			sbtn = Button.new()
+		sbtn.name = "SpawnBtn_%s" % sid
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.custom_minimum_size = Vector2(0, 36)
+		sbtn.clip_text = true
+		sbtn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var tag_cost: String = "0.0h" if travel_hrs <= 0.0 else "+0.5h"
+		sbtn.text = "🚌 %s (%s)" % [slabel, tag_cost]
+		var cap_zid: String = _selected_map_zone_id
+		var cap_sid: String = sid
+		sbtn.pressed.connect(func() -> void: request_fast_travel(cap_zid, cap_sid), CONNECT_DEFERRED)
+		spawn_box.add_child(sbtn)
+
+func request_fast_travel(zone_id: String, spawn_point_id: String = "", dcm_override: Node = null) -> bool:
+	var clean_zid: String = zone_id.strip_edges().to_lower()
+	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(clean_zid)
+	if zdef.is_empty() or not bool(zdef.get("unlocked", false)):
+		return false
+	var resolved_spawn: String = spawn_point_id.strip_edges()
+	if resolved_spawn.is_empty():
+		resolved_spawn = WorldMapCatalogScript.get_default_spawn_for_zone(clean_zid)
+
+	var dcm: Node = dcm_override if dcm_override != null else (get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null)
+	var cur_hour: float = float(dcm.get(&"current_hour")) if (dcm != null and &"current_hour" in dcm) else 7.0
+	var travel_hrs: float = WorldMapCatalogScript.get_travel_hours(current_hub_zone_id, clean_zid)
+
+	if travel_hrs > 0.0 and WorldMapCatalogScript.would_trigger_curfew(cur_hour, travel_hrs):
+		var confirm_key: String = "%s:%s" % [clean_zid, resolved_spawn]
+		if _pending_curfew_confirm_key != confirm_key:
+			_pending_curfew_confirm_key = confirm_key
+			_selected_map_zone_id = clean_zid
+			_refresh_map_panel(dcm)
+			return false
+
+	_pending_curfew_confirm_key = ""
+	fast_travel_requested.emit(clean_zid)
+	fast_travel_spawn_requested.emit(clean_zid, resolved_spawn)
+	return true
 
 func _build_contacts_ui() -> void:
 	if _contacts_ui_built:

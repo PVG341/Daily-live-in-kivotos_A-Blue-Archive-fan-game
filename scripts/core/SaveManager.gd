@@ -50,6 +50,9 @@ var invited_office_students: Array[String] = []
 var owned_furniture: Dictionary = {}
 var placed_furniture: Array = []
 var claimed_daily_checkin_day: int = 0
+var unlocked_hub_students: Array[String] = []
+var collected_daily_pickups: Dictionary = {}
+var claimed_daily_ramen_ap_day: int = 0
 
 func _init() -> void:
 	save_dir = get_save_root_dir()
@@ -585,6 +588,9 @@ func serialize_game_state() -> Dictionary:
 		"owned_furniture": owned_furniture.duplicate(true),
 		"placed_furniture": placed_furniture.duplicate(true),
 		"claimed_daily_checkin_day": claimed_daily_checkin_day,
+		"unlocked_hub_students": unlocked_hub_students.duplicate(),
+		"collected_daily_pickups": collected_daily_pickups.duplicate(true),
+		"claimed_daily_ramen_ap_day": claimed_daily_ramen_ap_day,
 		"current_zone": current_zone,
 		"playtime": playtime
 	}
@@ -684,6 +690,17 @@ func deserialize_game_state(data: Dictionary) -> bool:
 			if raw_p is Dictionary:
 				placed_furniture.append((raw_p as Dictionary).duplicate(true))
 	claimed_daily_checkin_day = int(state_data.get("claimed_daily_checkin_day", 0))
+	unlocked_hub_students.clear()
+	if state_data.has("unlocked_hub_students") and state_data["unlocked_hub_students"] is Array:
+		for raw_usid in (state_data["unlocked_hub_students"] as Array):
+			var usid: String = str(raw_usid).strip_edges().to_lower()
+			if not usid.is_empty() and not unlocked_hub_students.has(usid):
+				unlocked_hub_students.append(usid)
+	if state_data.has("collected_daily_pickups") and state_data["collected_daily_pickups"] is Dictionary:
+		collected_daily_pickups = (state_data["collected_daily_pickups"] as Dictionary).duplicate(true)
+	else:
+		collected_daily_pickups = {}
+	claimed_daily_ramen_ap_day = int(state_data.get("claimed_daily_ramen_ap_day", 0))
 	if state_data.has("current_zone"):
 		current_zone = str(state_data["current_zone"])
 	if state_data.has("playtime"):
@@ -853,6 +870,39 @@ func get_latest_save_slot() -> int:
 			best_ts = ts
 	return best_slot
 
+func unlock_hub_student(student_id: String) -> bool:
+	var clean_id: String = student_id.strip_edges().to_lower()
+	if clean_id.is_empty() or unlocked_hub_students.has(clean_id):
+		return false
+	unlocked_hub_students.append(clean_id)
+	return true
+
+func is_hub_student_unlocked(student_id: String) -> bool:
+	return unlocked_hub_students.has(student_id.strip_edges().to_lower())
+
+func is_daily_pickup_collected(pickup_id: String, day: int) -> bool:
+	var clean_id: String = pickup_id.strip_edges()
+	if clean_id.is_empty() or collected_daily_pickups.is_empty():
+		return false
+	if int(collected_daily_pickups.get("day", -1)) != day:
+		return false
+	var ids_var: Variant = collected_daily_pickups.get("ids", [])
+	if ids_var is Array:
+		return (ids_var as Array).has(clean_id)
+	return false
+
+func mark_daily_pickup_collected(pickup_id: String, day: int) -> void:
+	var clean_id: String = pickup_id.strip_edges()
+	if clean_id.is_empty():
+		return
+	var cur_day: int = int(collected_daily_pickups.get("day", -1))
+	var ids_list: Array = []
+	if cur_day == day and collected_daily_pickups.get("ids") is Array:
+		ids_list = (collected_daily_pickups["ids"] as Array).duplicate()
+	if not ids_list.has(clean_id):
+		ids_list.append(clean_id)
+	collected_daily_pickups = {"day": day, "ids": ids_list}
+
 func reset_to_new_game() -> void:
 	current_day = 1
 	current_hour = 7.0
@@ -880,6 +930,9 @@ func reset_to_new_game() -> void:
 	owned_furniture.clear()
 	placed_furniture.clear()
 	claimed_daily_checkin_day = 0
+	unlocked_hub_students.clear()
+	collected_daily_pickups.clear()
+	claimed_daily_ramen_ap_day = 0
 	current_slot = 1
 
 	for student_id in students:
