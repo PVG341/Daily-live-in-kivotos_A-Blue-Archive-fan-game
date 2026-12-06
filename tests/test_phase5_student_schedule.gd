@@ -242,7 +242,7 @@ func _run_tests() -> void:
 	root.add_child(bldg_missed)
 	await _flush_frames(1)
 	var unread_after_visit: Array = save_mgr.call(&"consume_unread_missed_shift_notes") as Array
-	if not check(unread_after_visit.is_empty(), "Entering Schale Office must mark missed_shift_notes as read on HUD digest"):
+	if not check(unread_after_visit.is_empty() and str(bldg_missed.get(&"last_missed_shift_notification")).contains("Lời nhắn để lại bàn làm việc"), "Entering Schale Office must consume missed_shift_notes and emit desk digest notification"):
 		_cleanup_node(bldg_missed); _cleanup_node(abydos)
 		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, ztm, orig_save_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_sync, orig_ml_root)
 		return
@@ -511,6 +511,82 @@ func _run_tests() -> void:
 		return
 
 	_cleanup_node(bldg)
+
+	# ------------------------------------------------------------------
+	# 7. Academy-perspective shift notifications in abydos_academy.tscn
+	# ------------------------------------------------------------------
+	save_mgr.call(&"reset_to_new_game")
+	save_mgr.set(&"schedule_seed", 202612)
+	dcm.set(&"current_day", 1)
+	dcm.set(&"current_hour", 8.0) # Day 1 MORNING
+	settings_mgr.call(&"apply_max_active_students", 8)
+	save_mgr.call(&"add_schedule_event", {"event_id": "s7_m_hoshino", "student_id": "hoshino", "target_location": "SCHALE_OFFICE", "start_day": 1, "end_day": 1, "sessions": ["MORNING"]})
+	for aby_s in ["shiroko", "serika", "nonomi", "ayane"]:
+		save_mgr.call(&"add_schedule_event", {"event_id": "s7_m_%s" % aby_s, "student_id": aby_s, "target_location": "abydos_academy", "start_day": 1, "end_day": 1, "sessions": ["MORNING"]})
+	for aby_s in ["hoshino", "shiroko", "serika", "nonomi", "ayane"]:
+		save_mgr.call(&"add_schedule_event", {"event_id": "s7_a_%s" % aby_s, "student_id": aby_s, "target_location": "abydos_academy", "start_day": 1, "end_day": 1, "sessions": ["AFTERNOON"]})
+	save_mgr.call(&"add_schedule_event", {"event_id": "s7_e_shiroko", "student_id": "shiroko", "target_location": "SCHALE_OFFICE", "start_day": 1, "end_day": 1, "sessions": ["EVENING"]})
+	for aby_s in ["hoshino", "serika", "nonomi", "ayane"]:
+		save_mgr.call(&"add_schedule_event", {"event_id": "s7_e_%s" % aby_s, "student_id": aby_s, "target_location": "abydos_academy", "start_day": 1, "end_day": 1, "sessions": ["EVENING"]})
+	save_mgr.call(&"add_schedule_event", {"event_id": "s7_d2_serika", "student_id": "serika", "target_location": "SCHALE_OFFICE", "start_day": 2, "end_day": 2, "sessions": ["MORNING"]})
+	for aby_s in ["hoshino", "shiroko", "nonomi", "ayane"]:
+		save_mgr.call(&"add_schedule_event", {"event_id": "s7_d2_%s" % aby_s, "student_id": aby_s, "target_location": "abydos_academy", "start_day": 2, "end_day": 2, "sessions": ["MORNING"]})
+
+	var abydos3 := abydos_packed.instantiate()
+	root.add_child(abydos3)
+	await _flush_frames(1)
+
+	# 7a. Pure return: Hoshino returns from Schale -> Abydos
+	abydos3.last_shift_notification = ""
+	dcm.call(&"advance_time", 5.0) # MORNING -> AFTERNOON
+	await _flush_frames(1)
+	var ret_msg: String = str(abydos3.last_shift_notification)
+	if not check(ret_msg.contains("Hoshino") and ret_msg.contains("trở về trường") and not ret_msg.contains("tới trực Văn phòng"), "Abydos return notification must state returning from Schale to school, got: '%s'" % ret_msg):
+		save_mgr.call(&"clear_schedule_events")
+		_cleanup_node(abydos3)
+		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, ztm, orig_save_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_sync, orig_ml_root)
+		return
+
+	# 7b. Pure departure: Shiroko leaves Abydos -> Schale EVENING shift
+	abydos3.last_shift_notification = ""
+	dcm.call(&"advance_time", 6.0) # AFTERNOON -> EVENING
+	await _flush_frames(1)
+	var dep_msg: String = str(abydos3.last_shift_notification)
+	if not check(dep_msg.contains("Shiroko") and dep_msg.contains("rời trường lên Văn phòng Schale") and not dep_msg.contains("kết thúc ca trực"), "Abydos departure notification must state leaving school for Schale, got: '%s'" % dep_msg):
+		save_mgr.call(&"clear_schedule_events")
+		_cleanup_node(abydos3)
+		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, ztm, orig_save_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_sync, orig_ml_root)
+		return
+
+	# 7c. Bidirectional swap: Shiroko returns to Abydos & Serika leaves for Schale Day 2 MORNING
+	abydos3.last_shift_notification = ""
+	dcm.call(&"advance_day")
+	await _flush_frames(1)
+	var swap_msg: String = str(abydos3.last_shift_notification)
+	if not check(
+		swap_msg.contains("Shiroko") and swap_msg.contains("trở về trường")
+		and swap_msg.contains("Serika") and swap_msg.contains("rời trường lên Văn phòng Schale")
+		and not swap_msg.contains("kết thúc ca trực"),
+		"Abydos bidirectional shift notice must clarify both return and Schale departure, got: '%s'" % swap_msg
+	):
+		save_mgr.call(&"clear_schedule_events")
+		_cleanup_node(abydos3)
+		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, ztm, orig_save_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_sync, orig_ml_root)
+		return
+
+	# 7d. Cross-zone MomoTalk invite from Abydos emits clear academy-side departure toast
+	abydos3.last_shift_notification = ""
+	abydos3.phone_os.request_invite_student("nonomi")
+	await _flush_frames(1)
+	var inv_dep_msg: String = str(abydos3.last_shift_notification)
+	if not check(inv_dep_msg.contains("Nonomi") and inv_dep_msg.contains("rời trường tới Văn phòng Schale") and not inv_dep_msg.contains("kết thúc ca trực"), "Academy MomoTalk invite departure notice must use academy-side wording, got: '%s'" % inv_dep_msg):
+		save_mgr.call(&"clear_schedule_events")
+		_cleanup_node(abydos3)
+		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, ztm, orig_save_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_sync, orig_ml_root)
+		return
+
+	save_mgr.call(&"clear_schedule_events")
+	_cleanup_node(abydos3)
 	_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, ztm, orig_save_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_sync, orig_ml_root)
 
 func _restore_autoloads(

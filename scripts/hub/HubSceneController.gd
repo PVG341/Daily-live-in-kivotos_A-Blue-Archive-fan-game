@@ -79,6 +79,7 @@ var _catalog := StudentCatalogServiceScript.new()
 var _schedule_service := StudentScheduleServiceScript.new()
 var invite_arrival_delay_override: float = -1.0
 var last_shift_notification: String = ""
+var last_missed_shift_notification: String = ""
 var _pending_shift_refresh: bool = false
 var _pending_shift_reason: String = ""
 var _pending_arrived_names: Array[String] = []
@@ -159,7 +160,7 @@ func _ready() -> void:
 		var init_tod: String = str(init_dcm.call(&"get_time_of_day")) if init_dcm.has_method(&"get_time_of_day") else "MORNING"
 		sync_schedule_clock(init_day, init_tod, false, false)
 	refresh_office_visitors()
-	_show_unread_missed_shift_notes()
+	_schedule_unread_missed_shift_notes()
 	_refresh_daily_pickups()
 	_sync_lighting_and_clock(true)
 	_apply_graphics_settings_to_hub()
@@ -1403,7 +1404,11 @@ func sync_schedule_clock(
 				_execute_shift_refresh(clean_tod, true)
 
 func _execute_shift_refresh(time_of_day: String, announce: bool = true) -> void:
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 	var mod_loader: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	var is_office: bool = _is_office_zone_ctx(mod_loader)
+	var eff_zid: String = _resolve_effective_zone_id()
 	var old_ids: Array[String] = _get_active_visitor_ids()
 	var old_names_map: Dictionary = {}
 	for oid in old_ids:
@@ -1413,9 +1418,24 @@ func _execute_shift_refresh(time_of_day: String, announce: bool = true) -> void:
 	refresh_office_visitors()
 	var new_ids: Array[String] = _get_active_visitor_ids()
 
+	var cur_day: int = maxi(1, int(dcm.get(&"current_day"))) if (dcm != null and &"current_day" in dcm) else 1
+	var cur_ctx: Dictionary = {
+		"save_manager": save_mgr,
+		"mod_loader": mod_loader,
+		"catalog": _catalog,
+		"current_day": cur_day,
+	}
+	var cur_all_present: Array = []
+	if not is_office and not eff_zid.is_empty() and save_mgr != null:
+		cur_all_present = _schedule_service.get_zone_students(eff_zid, cur_day, time_of_day, cur_ctx).get("all_present", [])
+
+	var departed_ids: Array[String] = []
 	var departed_names: Array[String] = []
 	for oid in old_ids:
 		if not new_ids.has(oid):
+			if not is_office and not cur_all_present.is_empty() and cur_all_present.has(oid):
+				continue
+			departed_ids.append(oid)
 			departed_names.append(str(old_names_map.get(oid, oid.capitalize())))
 
 	var arrived_names: Array[String] = []
@@ -1424,15 +1444,37 @@ func _execute_shift_refresh(time_of_day: String, announce: bool = true) -> void:
 			var nprof: Dictionary = _catalog.get_student_profile(nid, mod_loader)
 			arrived_names.append(str(nprof.get("student_name", nid.capitalize())))
 
+	var vn_period: String = _session_label_vn(time_of_day)
 	var msg: String = ""
-	if not departed_names.is_empty() and not arrived_names.is_empty():
-		msg = "✦ Hết ca: %s đã ra về. Ca %s: %s." % [", ".join(departed_names), _session_label_vn(time_of_day), ", ".join(arrived_names)]
-	elif not departed_names.is_empty():
-		msg = "✦ Hết ca: %s đã kết thúc ca trực và trở về trường." % ", ".join(departed_names)
-	elif not arrived_names.is_empty() and not _pending_arrived_names.is_empty():
-		msg = "✦ %s đã đến Văn phòng Schale!" % ", ".join(_pending_arrived_names)
-	elif not arrived_names.is_empty():
-		msg = "✦ Ca %s: %s đã tới." % [_session_label_vn(time_of_day), ", ".join(arrived_names)]
+	if is_office:
+		if not departed_names.is_empty() and not arrived_names.is_empty():
+			msg = "✦ Hết ca: %s đã ra về. Ca %s: %s." % [", ".join(departed_names), vn_period, ", ".join(arrived_names)]
+		elif not departed_names.is_empty():
+			msg = "✦ Hết ca: %s đã kết thúc ca trực và trở về trường." % ", ".join(departed_names)
+		elif not arrived_names.is_empty() and not _pending_arrived_names.is_empty():
+			msg = "✦ %s đã đến Văn phòng Schale!" % ", ".join(_pending_arrived_names)
+		elif not arrived_names.is_empty():
+			msg = "✦ Ca %s: %s đã tới trực Văn phòng." % [vn_period, ", ".join(arrived_names)]
+	else:
+		var any_en_route_departed: bool = false
+		if not departed_ids.is_empty() and save_mgr != null:
+			for did in departed_ids:
+				if _schedule_service.get_student_location(did, cur_day, time_of_day, cur_ctx) == StudentScheduleServiceScript.EN_ROUTE_OFFICE_ID:
+					any_en_route_departed = true
+					break
+		var is_shift_duty_departure: bool = StudentScheduleServiceScript.is_daytime_session(time_of_day) and not any_en_route_departed
+		if not arrived_names.is_empty() and not departed_names.is_empty():
+			if is_shift_duty_departure:
+				msg = "✦ %s đã trở về trường; %s vừa rời trường lên Văn phòng Schale trực ca %s." % [", ".join(arrived_names), ", ".join(departed_names), vn_period]
+			else:
+				msg = "✦ %s đã trở về trường; %s vừa rời trường tới Văn phòng Schale." % [", ".join(arrived_names), ", ".join(departed_names)]
+		elif not departed_names.is_empty():
+			if is_shift_duty_departure:
+				msg = "✦ %s vừa rời trường lên Văn phòng Schale trực ca %s." % [", ".join(departed_names), vn_period]
+			else:
+				msg = "✦ %s vừa rời trường tới Văn phòng Schale." % ", ".join(departed_names)
+		elif not arrived_names.is_empty():
+			msg = "✦ %s đã xong ca trực ở Schale và trở về trường." % ", ".join(arrived_names)
 
 	_pending_arrived_names.clear()
 	_pending_shift_refresh = false
@@ -1444,6 +1486,27 @@ func _execute_shift_refresh(time_of_day: String, announce: bool = true) -> void:
 
 	if phone_os != null and is_instance_valid(phone_os):
 		phone_os.refresh_live_panels()
+
+func _schedule_unread_missed_shift_notes() -> void:
+	if not _is_office_zone_ctx():
+		return
+	var ztm: Node = get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+	if (
+		DisplayServer.get_name() != "headless"
+		and ztm != null
+		and typeof(ztm) == TYPE_OBJECT
+		and is_instance_valid(ztm)
+		and &"is_transitioning" in ztm
+		and bool(ztm.get(&"is_transitioning"))
+		and ztm.has_signal(&"transition_completed")
+	):
+		if not ztm.is_connected(&"transition_completed", _on_ztm_transition_completed_for_notes):
+			ztm.connect(&"transition_completed", _on_ztm_transition_completed_for_notes, CONNECT_ONE_SHOT)
+		return
+	_show_unread_missed_shift_notes()
+
+func _on_ztm_transition_completed_for_notes(_scene_path: String, _spawn_id: String) -> void:
+	_show_unread_missed_shift_notes()
 
 func _show_unread_missed_shift_notes() -> void:
 	if not _is_office_zone_ctx():
@@ -1463,8 +1526,11 @@ func _show_unread_missed_shift_notes() -> void:
 				var sname: String = str(_catalog.get_student_profile(n_sid, mod_loader).get("student_name", n_sid.capitalize()))
 				if not names.has(sname):
 					names.append(sname)
-	if not names.is_empty() and hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
-		hud.call(&"show_notification", "✉ Lời nhắn để lại bàn làm việc (%s): \"Em đã ghé trực ca nhưng Sensei đi vắng — hẹn dịp tới!\"" % ", ".join(names), 4.5)
+	if not names.is_empty():
+		var msg: String = "✉ Lời nhắn để lại bàn làm việc (%s): \"Em đã ghé trực ca nhưng Sensei đi vắng — hẹn dịp tới!\"" % ", ".join(names)
+		last_missed_shift_notification = msg
+		if hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+			hud.call(&"show_notification", msg, 6.0)
 
 func step_invite_timers(delta: float) -> void:
 	if delta <= 0.0 or not is_inside_tree() or get_tree().paused or _is_blocking_modal_open():
@@ -1849,7 +1915,11 @@ func _on_phone_invite_office_requested(student_id: String) -> void:
 	else:
 		if not _is_office_zone_ctx(mod_loader):
 			refresh_office_visitors()
-		if _is_office_zone_ctx(mod_loader) and hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+			var depart_msg: String = "✉ %s vừa rời trường tới Văn phòng Schale (dự kiến ~10 giây)." % sname
+			last_shift_notification = depart_msg
+			if hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+				hud.call(&"show_notification", depart_msg, 3.6)
+		elif hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
 			hud.call(&"show_notification", "✉ Đã gửi lời mời tới %s — sẽ có mặt sau ~10 giây." % sname, 3.6)
 
 	if phone_os != null and is_instance_valid(phone_os):
@@ -2807,3 +2877,7 @@ func _disconnect_signals() -> void:
 	if save_mgr != null and is_instance_valid(save_mgr) and save_mgr.has_signal(&"game_loaded"):
 		if save_mgr.is_connected(&"game_loaded", _on_save_game_loaded):
 			save_mgr.disconnect(&"game_loaded", _on_save_game_loaded)
+	var ztm: Node = get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+	if ztm != null and is_instance_valid(ztm) and ztm.has_signal(&"transition_completed"):
+		if ztm.is_connected(&"transition_completed", _on_ztm_transition_completed_for_notes):
+			ztm.disconnect(&"transition_completed", _on_ztm_transition_completed_for_notes)
