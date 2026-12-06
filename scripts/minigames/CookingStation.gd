@@ -7,6 +7,7 @@ signal dish_cooked(dish: ItemData)
 
 const CookingManagerScript := preload("res://scripts/minigames/CookingManager.gd")
 const StudentCatalogServiceScript := preload("res://scripts/hub/StudentCatalogService.gd")
+const ZoneQuestServiceScript := preload("res://scripts/hub/ZoneQuestService.gd")
 
 var cooking_manager: CookingManagerScript
 var is_cooking_active: bool = false
@@ -77,6 +78,9 @@ func cook_selected_recipe(timing_override: float = -1.0, save_mgr_override: Node
 	var save_mgr: Node = save_mgr_override if save_mgr_override != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	if save_mgr != null and save_mgr.has_method(&"add_inventory_item"):
 		save_mgr.call(&"add_inventory_item", dish.id, 1)
+	if save_mgr != null:
+		var quest_svc := ZoneQuestServiceScript.new()
+		quest_svc.record_event("COOK_DISH", dish.id, 1, {"save_manager": save_mgr})
 
 	if is_inside_tree():
 		var dcm := get_node_or_null("/root/DayCycleManager")

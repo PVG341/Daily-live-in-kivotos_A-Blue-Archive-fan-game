@@ -231,6 +231,44 @@ const _ITEM_CATALOG: Dictionary = {
 		"bond_bonus": 20,
 		"description": "Kỷ vật cổ bị vùi dưới cát trắng khuôn viên Abydos, có thể dùng trao đổi hoặc làm quà lưu niệm.",
 	},
+	# Vật liệu & Đặc sản độc quyền theo Zone (Phase 5 Sub-project 3)
+	"abydos_spice_pack": {
+		"id": "abydos_spice_pack",
+		"name": "Gia vị Sa mạc Abydos",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Gói thảo mộc và gia vị hầm xương đặc trưng vùng sa mạc Abydos.",
+	},
+	"millennium_microchip": {
+		"id": "millennium_microchip",
+		"name": "Vi mạch Millennium",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Linh kiện điện tử chính xác cao do phòng thí nghiệm Engineering chế tạo.",
+	},
+	"trinity_black_tea": {
+		"id": "trinity_black_tea",
+		"name": "Hồng trà Thượng hạng Trinity",
+		"category": "MATERIAL",
+		"bond_bonus": 15,
+		"description": "Lá hồng trà tuyển chọn dành cho các buổi tiệc trà của học viện Trinity.",
+	},
+	"trinity_sweets_box": {
+		"id": "trinity_sweets_box",
+		"name": "Hộp Bánh Ngọt Trinity",
+		"category": "FOOD",
+		"bond_bonus": 42,
+		"quality": "PERFECT",
+		"buff": {"hp_mult": 1.08, "atk_mult": 1.10, "def_mult": 1.10, "label": "Bánh Ngọt Trinity (+10% ATK/DEF, +8% HP)"},
+		"description": "Hộp bánh macaron và bánh tart hảo hạng của Hội Đồ Ngọt Trinity.",
+	},
+	"gehenna_hot_spice": {
+		"id": "gehenna_hot_spice",
+		"name": "Gia vị Cay Gehenna",
+		"category": "MATERIAL",
+		"bond_bonus": 0,
+		"description": "Bộ gia vị siêu cay đặc sản của CLB Nghiên cứu Ẩm thực Gehenna.",
+	},
 }
 
 const _BUILTIN_PROFILES: Dictionary = {

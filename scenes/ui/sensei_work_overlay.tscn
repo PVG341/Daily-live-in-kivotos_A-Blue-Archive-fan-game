@@ -1,0 +1,113 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/SenseiWorkOverlay.gd" id="1_work"]
+[ext_resource type="Theme" path="res://assets/ui/ba_clean_theme.tres" id="2_theme"]
+[ext_resource type="Shader" path="res://shaders/ui_halftone_tech.gdshader" id="3_halftone"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_work_bg"]
+shader = ExtResource("3_halftone")
+shader_parameter/base_color = Color(0.953, 0.976, 0.996, 0.99)
+shader_parameter/dot_color = Color(0.094, 0.596, 0.961, 0.12)
+shader_parameter/stripe_color = Color(0.094, 0.596, 0.961, 0.06)
+shader_parameter/dot_spacing = 18.0
+shader_parameter/dot_radius = 2.0
+
+[node name="SenseiWorkOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_work")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.16, 0.65)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="WorkPanel" type="PanelContainer" parent="CenterContainer"]
+clip_contents = true
+custom_minimum_size = Vector2(580, 420)
+layout_mode = 2
+
+[node name="TechBg" type="ColorRect" parent="CenterContainer/WorkPanel"]
+show_behind_parent = true
+material = SubResource("ShaderMaterial_work_bg")
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/WorkPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="WorkTitleLabel" type="Label" parent="CenterContainer/WorkPanel/VBoxContainer"]
+layout_mode = 2
+theme_type_variation = &"SchaleTitleLabel"
+text = "BÀN LÀM VIỆC SENSEI  //  HỒ SƠ HÀNH CHÍNH SCHALE"
+
+[node name="WorkSummaryLabel" type="Label" parent="CenterContainer/WorkPanel/VBoxContainer"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+text = "Ngày 1  •  07:00 • Sáng  •  AP: 100/100  •  Credits: 0"
+autowrap_mode = 3
+
+[node name="ComfortBonusLabel" type="Label" parent="CenterContainer/WorkPanel/VBoxContainer"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.06, 0.42, 0.72, 1)
+text = "Comfort 500 → Thưởng lương x1.00 (0 nguyên liệu)"
+autowrap_mode = 3
+
+[node name="WeeklyQuotaRow" type="VBoxContainer" parent="CenterContainer/WorkPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="WeeklyQuotaLabel" type="Label" parent="CenterContainer/WorkPanel/VBoxContainer/WeeklyQuotaRow"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+text = "Giờ làm tuần này: 0.0 / 6.0 giờ"
+autowrap_mode = 3
+
+[node name="WeeklyQuotaBar" type="ProgressBar" parent="CenterContainer/WorkPanel/VBoxContainer/WeeklyQuotaRow"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+max_value = 6.0
+
+[node name="ShortShiftButton" type="Button" parent="CenterContainer/WorkPanel/VBoxContainer"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "📋 Xử lý Hồ sơ Nhanh (-15 AP, +1.0h → +450 Credits)"
+
+[node name="LongShiftButton" type="Button" parent="CenterContainer/WorkPanel/VBoxContainer"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_type_variation = &"SchaleAccentButton"
+text = "💼 Trực Hành chính Toàn ca (-30 AP, +2.5h → +1050 Credits)"
+
+[node name="WorkStatusLabel" type="Label" parent="CenterContainer/WorkPanel/VBoxContainer"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+size_flags_vertical = 3
+text = "Chọn ca làm việc để xử lý hồ sơ Schale và kiếm Credits."
+autowrap_mode = 3
+
+[node name="CloseWorkButton" type="Button" parent="CenterContainer/WorkPanel/VBoxContainer"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "[ESC] Đóng"

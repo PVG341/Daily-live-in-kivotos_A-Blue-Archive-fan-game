@@ -90,6 +90,39 @@ const _FURNITURE_CATALOG: Array[Dictionary] = [
 	},
 ]
 
+const _SHOP_META: Dictionary = {
+	"angel24": {
+		"shop_id": "angel24",
+		"name": "ANGEL 24  //  QUẦY TIẾP TẾ SCHALE (TẦNG 1)",
+		"greeting": "Chọn vật phẩm để mua bằng Credits kiếm được từ Làm việc & Phó bản.",
+		"zone_id": "schale_building",
+	},
+	"shiba_ramen": {
+		"shop_id": "shiba_ramen",
+		"name": "SHIBA SEKI RAMEN  //  QUÁN MÌ SA MẠC ABYDOS",
+		"greeting": "Đặc sản Abydos, gia vị hầm xương và mì mang về cho Sensei!",
+		"zone_id": "abydos_academy",
+	},
+	"millennium_tech_shop": {
+		"shop_id": "millennium_tech_shop",
+		"name": "MILLENNIUM TECH SUPPLY  //  KHO LINH KIỆN ENGINEERING",
+		"greeting": "Vật liệu công nghệ cao Millennium & Hợp kim Hiếm giá ưu đãi.",
+		"zone_id": "millennium_tower",
+	},
+	"trinity_tea_sweets": {
+		"shop_id": "trinity_tea_sweets",
+		"name": "TRINITY TEA & SWEETS  //  TIỆM BÁNH TRÀ HỌC VIỆN TRINITY",
+		"greeting": "Hồng trà thượng hạng và hộp bánh ngọt hảo hạng Trinity.",
+		"zone_id": "trinity_campus",
+	},
+	"gehenna_spice_market": {
+		"shop_id": "gehenna_spice_market",
+		"name": "GEHENNA SPICE MARKET  //  CHỢ GIA VỊ PANDEMONIUM",
+		"greeting": "Gia vị cay nồng đặc trưng khu tự trị Gehenna.",
+		"zone_id": "gehenna_district",
+	},
+}
+
 const _SHOP_CATALOG: Array[Dictionary] = [
 	# Nước tăng lực hồi AP
 	{
@@ -97,6 +130,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Nước Tăng Lực Schale (+30 AP)",
 		"category": "CONSUMABLE",
 		"price": 220,
+		"shop_ids": ["angel24", "shiba_ramen"],
+		"exclusive_school": "",
 		"description": "Hồi ngay +30 AP khi sử dụng từ Kho đồ trên Tablet.",
 	},
 	# Nguyên liệu chế tạo & nấu ăn
@@ -105,6 +140,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Nguyên liệu Chế tạo Tổng hợp",
 		"category": "MATERIAL",
 		"price": 120,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Nguyên liệu đa năng để chế tạo quà và nội thất.",
 	},
 	{
@@ -112,6 +149,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Gỗ Sồi Schale",
 		"category": "MATERIAL",
 		"price": 90,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Nguyên liệu đóng kệ sách, bàn trà và sofa.",
 	},
 	{
@@ -119,6 +158,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Vải Bông Mềm",
 		"category": "MATERIAL",
 		"price": 100,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Nguyên liệu may thảm trải sàn và đệm sofa.",
 	},
 	{
@@ -126,6 +167,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Thép Kỹ thuật Kivotos",
 		"category": "MATERIAL",
 		"price": 130,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Nguyên liệu làm khung bảng chiến thuật và máy móc.",
 	},
 	{
@@ -133,7 +176,10 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Hợp kim Hiếm Millennium",
 		"category": "MATERIAL",
 		"price": 260,
-		"description": "Vật liệu cao cấp chế tạo máy bán nước, máy game và tủ kính.",
+		"shop_prices": {"millennium_tech_shop": 180},
+		"shop_ids": ["angel24", "millennium_tech_shop"],
+		"exclusive_school": "",
+		"description": "Vật liệu cao cấp chế tạo máy bán nước, máy game và tủ kính (rẻ hơn tại Millennium!).",
 	},
 	# Quà tặng
 	{
@@ -141,6 +187,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Bó hoa Tươi Kivotos",
 		"category": "GIFT",
 		"price": 180,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Quà tặng trang nhã (+25 Bond EXP cho mọi học sinh).",
 	},
 	{
@@ -148,6 +196,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Gối cá voi mềm",
 		"category": "GIFT",
 		"price": 320,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Quà ưa thích của Hoshino (x1.5 Bond khi tặng đúng gu!).",
 	},
 	{
@@ -155,6 +205,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Găng tay đạp xe Thể thao",
 		"category": "GIFT",
 		"price": 320,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Quà ưa thích của Shiroko (x1.5 Bond khi tặng đúng gu!).",
 	},
 	{
@@ -162,6 +214,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Sổ chi tiêu & Bút máy",
 		"category": "GIFT",
 		"price": 320,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Quà ưa thích của Serika (x1.5 Bond khi tặng đúng gu!).",
 	},
 	{
@@ -169,6 +223,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Bộ băng cá nhân Cừu bông",
 		"category": "GIFT",
 		"price": 320,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Quà ưa thích của Hanae (x1.5 Bond khi tặng đúng gu!).",
 	},
 	{
@@ -176,6 +232,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Thẻ Vàng Phiên bản Giới hạn",
 		"category": "GIFT",
 		"price": 320,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Quà ưa thích của Nonomi (x1.5 Bond khi tặng đúng gu!).",
 	},
 	{
@@ -183,14 +241,18 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Tách Trà Cổ điển Abydos",
 		"category": "GIFT",
 		"price": 320,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Quà ưa thích của Ayane (x1.5 Bond khi tặng đúng gu!).",
 	},
-	# Đồ ăn / nước giải khát sẵn sàng
+	# Đồ ăn / nước giải khát sẵn sàng (Angel 24)
 	{
 		"id": "canned_coffee",
 		"name": "Cà phê Lon Văn phòng",
 		"category": "FOOD",
 		"price": 160,
+		"shop_ids": ["angel24", "shiba_ramen"],
+		"exclusive_school": "",
 		"description": "Mời nhanh học sinh để nhận Dining Buff (+8% ATK) 1 trận.",
 	},
 	{
@@ -198,6 +260,8 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Cơm hộp Schale Đặc biệt",
 		"category": "FOOD",
 		"price": 290,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Mời học sinh thưởng thức để tăng mạnh HP và ATK/DEF 1 trận.",
 	},
 	{
@@ -205,7 +269,82 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Matcha Parfait Kem tươi",
 		"category": "FOOD",
 		"price": 340,
+		"shop_ids": ["angel24"],
+		"exclusive_school": "",
 		"description": "Món tráng miệng cao cấp tăng hưng phấn khi xuất kích.",
+	},
+	# Mặt hàng độc quyền theo Zone
+	{
+		"id": "ramen",
+		"name": "Shiba Seki Ramen Nóng (Mang về)",
+		"category": "FOOD",
+		"price": 160,
+		"shop_ids": ["shiba_ramen"],
+		"exclusive_school": "ABYDOS",
+		"description": "Đặc sản Shiba Seki mang về (+ATK/HP 1 trận & +Bond EXP).",
+	},
+	{
+		"id": "jumbo_chashu_ramen",
+		"name": "Mì Chashu Đặc biệt Master Shiba",
+		"category": "FOOD",
+		"price": 260,
+		"shop_ids": ["shiba_ramen"],
+		"exclusive_school": "ABYDOS",
+		"description": "Món đặc sản Abydos mang về, tăng mạnh chiến lực & Bond EXP!",
+	},
+	{
+		"id": "abydos_spice_pack",
+		"name": "Gia vị Sa mạc Abydos",
+		"category": "MATERIAL",
+		"price": 140,
+		"shop_ids": ["shiba_ramen"],
+		"exclusive_school": "ABYDOS",
+		"description": "Gia vị thảo mộc độc quyền của vùng sa mạc Abydos.",
+	},
+	{
+		"id": "desert_relic",
+		"name": "Cổ vật Cát Abydos",
+		"category": "MATERIAL",
+		"price": 240,
+		"shop_ids": ["shiba_ramen"],
+		"exclusive_school": "ABYDOS",
+		"description": "Kỷ vật cổ tìm thấy quanh khu vực Học viện Abydos.",
+	},
+	{
+		"id": "millennium_microchip",
+		"name": "Vi mạch Millennium",
+		"category": "MATERIAL",
+		"price": 210,
+		"shop_ids": ["millennium_tech_shop"],
+		"exclusive_school": "MILLENNIUM",
+		"description": "Linh kiện điện tử chính xác cao độc quyền Millennium.",
+	},
+	{
+		"id": "trinity_black_tea",
+		"name": "Hồng trà Thượng hạng Trinity",
+		"category": "MATERIAL",
+		"price": 170,
+		"shop_ids": ["trinity_tea_sweets"],
+		"exclusive_school": "TRINITY",
+		"description": "Hồng trà hảo hạng dành cho tiệc trà Trinity.",
+	},
+	{
+		"id": "trinity_sweets_box",
+		"name": "Hộp Bánh Ngọt Trinity",
+		"category": "FOOD",
+		"price": 250,
+		"shop_ids": ["trinity_tea_sweets"],
+		"exclusive_school": "TRINITY",
+		"description": "Hộp bánh ngọt đặc sản của Hội Đồ Ngọt Trinity.",
+	},
+	{
+		"id": "gehenna_hot_spice",
+		"name": "Gia vị Cay Gehenna",
+		"category": "MATERIAL",
+		"price": 165,
+		"shop_ids": ["gehenna_spice_market"],
+		"exclusive_school": "GEHENNA",
+		"description": "Gia vị cay nồng độc quyền tại khu tự trị Gehenna.",
 	},
 ]
 
@@ -273,17 +412,111 @@ func _resolve_mod_loader(explicit_ml: Node = null) -> Node:
 		return loop.root.get_node_or_null("ModLoader")
 	return null
 
-func get_shop_catalog(category: String = "ALL") -> Array[Dictionary]:
+static func normalize_shop_id(shop_id: String) -> String:
+	var clean_id: String = shop_id.strip_edges().to_lower()
+	if clean_id.is_empty():
+		return "angel24"
+	if clean_id == "shiba_seki_ramen":
+		return "shiba_ramen"
+	return clean_id
+
+func get_shop_meta(shop_id: String, mod_loader_override: Node = null) -> Dictionary:
+	var norm_id: String = normalize_shop_id(shop_id)
+	var meta: Dictionary = {
+		"shop_id": norm_id,
+		"name": "%s  //  CỬA HÀNG TIẾP TẾ" % norm_id.to_upper(),
+		"greeting": "Chọn vật phẩm để mua bằng Credits.",
+		"zone_id": "",
+	}
+	if _SHOP_META.has(norm_id):
+		meta = (_SHOP_META[norm_id] as Dictionary).duplicate(true)
+	var ml: Node = _resolve_mod_loader(mod_loader_override)
+	if ml != null and ml.has_method(&"get_loaded_shops"):
+		var raw_shops: Variant = ml.call(&"get_loaded_shops")
+		if raw_shops is Dictionary and (raw_shops as Dictionary).has(norm_id):
+			var mod_s: Variant = (raw_shops as Dictionary)[norm_id]
+			if mod_s is Dictionary:
+				var ms := mod_s as Dictionary
+				var mname: String = str(ms.get("name", "")).strip_edges()
+				var mgreet: String = str(ms.get("greeting", "")).strip_edges()
+				var mzone: String = str(ms.get("zone_id", "")).strip_edges()
+				if not mname.is_empty():
+					meta["name"] = mname
+				if not mgreet.is_empty():
+					meta["greeting"] = mgreet
+				if not mzone.is_empty():
+					meta["zone_id"] = mzone
+	return meta
+
+func get_shop_catalog_for_shop(shop_id: String, category: String = "ALL", mod_loader_override: Node = null) -> Array[Dictionary]:
+	var norm_shop: String = normalize_shop_id(shop_id)
 	var clean_cat: String = category.strip_edges().to_upper()
 	var out: Array[Dictionary] = []
+	var index_by_id: Dictionary = {}
 	for entry in _SHOP_CATALOG:
-		if clean_cat == "ALL" or clean_cat.is_empty() or str(entry.get("category", "")).to_upper() == clean_cat:
-			out.append(entry.duplicate(true))
+		var raw_sids: Variant = entry.get("shop_ids", ["angel24"])
+		var belongs: bool = (raw_sids is Array) and (raw_sids as Array).has(norm_shop)
+		if not belongs:
+			continue
+		var copy: Dictionary = entry.duplicate(true)
+		var sp_var: Variant = copy.get("shop_prices", {})
+		if sp_var is Dictionary and (sp_var as Dictionary).has(norm_shop):
+			copy["price"] = int((sp_var as Dictionary)[norm_shop])
+		if clean_cat == "ALL" or clean_cat.is_empty() or str(copy.get("category", "")).to_upper() == clean_cat:
+			index_by_id[str(copy.get("id", ""))] = out.size()
+			out.append(copy)
+
+	var ml: Node = _resolve_mod_loader(mod_loader_override)
+	if ml != null and ml.has_method(&"get_loaded_shops"):
+		var raw_shops: Variant = ml.call(&"get_loaded_shops")
+		if raw_shops is Dictionary and (raw_shops as Dictionary).has(norm_shop):
+			var mod_s: Variant = (raw_shops as Dictionary)[norm_shop]
+			if mod_s is Dictionary:
+				var raw_items: Variant = (mod_s as Dictionary).get("items", [])
+				if raw_items is Array:
+					for raw_it in (raw_items as Array):
+						if not (raw_it is Dictionary):
+							continue
+						var mcopy: Dictionary = (raw_it as Dictionary).duplicate(true)
+						var iid: String = str(mcopy.get("id", ""))
+						if iid.is_empty():
+							continue
+						var item_cat: String = str(mcopy.get("category", "MATERIAL")).to_upper()
+						if not (clean_cat == "ALL" or clean_cat.is_empty() or item_cat == clean_cat):
+							continue
+						if index_by_id.has(iid):
+							out[int(index_by_id[iid])] = mcopy
+						else:
+							index_by_id[iid] = out.size()
+							out.append(mcopy)
 	return out
 
-func get_shop_item_def(item_id: String) -> Dictionary:
+func get_shop_catalog(category: String = "ALL") -> Array[Dictionary]:
+	return get_shop_catalog_for_shop("angel24", category, null)
+
+func get_shop_item_def(item_id: String, shop_id: String = "", mod_loader_override: Node = null) -> Dictionary:
 	var clean_id: String = item_id.strip_edges()
+	if clean_id.is_empty():
+		return {}
+	if not shop_id.strip_edges().is_empty():
+		for entry in get_shop_catalog_for_shop(shop_id, "ALL", mod_loader_override):
+			if str(entry.get("id", "")) == clean_id:
+				return entry
+		return {}
+	for entry in get_shop_catalog_for_shop("angel24", "ALL", mod_loader_override):
+		if str(entry.get("id", "")) == clean_id:
+			return entry
 	for entry in _SHOP_CATALOG:
 		if str(entry.get("id", "")) == clean_id:
 			return entry.duplicate(true)
+	var ml: Node = _resolve_mod_loader(mod_loader_override)
+	if ml != null and ml.has_method(&"get_loaded_shops"):
+		var raw_shops: Variant = ml.call(&"get_loaded_shops")
+		if raw_shops is Dictionary:
+			for raw_sid in (raw_shops as Dictionary).keys():
+				var sdict: Variant = (raw_shops as Dictionary)[raw_sid]
+				if sdict is Dictionary and (sdict as Dictionary).get("items", []) is Array:
+					for raw_it in ((sdict as Dictionary)["items"] as Array):
+						if raw_it is Dictionary and str((raw_it as Dictionary).get("id", "")) == clean_id:
+							return (raw_it as Dictionary).duplicate(true)
 	return {}

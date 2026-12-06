@@ -25,6 +25,9 @@ const RESERVED_ROOT_SUBDIRS: Array[String] = [
 	"furniture",
 	"zones",
 	"schedule",
+	"economy",
+	"shops",
+	"quests",
 	"models",
 	"skins",
 	"audio",
@@ -32,6 +35,14 @@ const RESERVED_ROOT_SUBDIRS: Array[String] = [
 
 const VALID_SCHEDULE_SESSIONS: Array[String] = ["MORNING", "AFTERNOON", "EVENING", "NIGHT"]
 const DEFAULT_FREQUENT_SESSIONS: Array[String] = ["MORNING", "AFTERNOON", "EVENING"]
+const VALID_QUEST_REPEATABLES: Array[String] = ["DAILY", "WEEKLY", "ONCE"]
+const VALID_QUEST_OBJECTIVES: Array[String] = [
+	"DELIVER_ITEM",
+	"COLLECT_PICKUP",
+	"CLEAR_DUNGEON",
+	"COOK_DISH",
+	"TALK_TO_NPC",
+]
 
 var mod_root_dir: String = ""
 var settings_path: String = DEFAULT_MOD_SETTINGS_PATH
@@ -43,6 +54,9 @@ var loaded_furniture: Dictionary = {}
 var loaded_zones: Dictionary = {}
 var loaded_student_extras: Dictionary = {}
 var loaded_schedule_rules: Array[Dictionary] = []
+var loaded_economy_overrides: Dictionary = {}
+var loaded_shops: Dictionary = {}
+var loaded_quests: Dictionary = {}
 var mod_conflicts: Array[Dictionary] = []
 var mod_errors: Array[Dictionary] = []
 var _mod_enabled_states: Dictionary = {}
@@ -50,6 +64,7 @@ var _mounted_pcks: Dictionary = {}
 var _student_owners: Dictionary = {}
 var _furniture_owners: Dictionary = {}
 var _zone_owners: Dictionary = {}
+var _quest_owners: Dictionary = {}
 var _seen_mod_ids: Dictionary = {}
 
 func _init() -> void:
@@ -72,11 +87,15 @@ func scan_and_load_mods() -> Array[Dictionary]:
 	loaded_zones.clear()
 	loaded_student_extras.clear()
 	loaded_schedule_rules.clear()
+	loaded_economy_overrides.clear()
+	loaded_shops.clear()
+	loaded_quests.clear()
 	mod_conflicts.clear()
 	mod_errors.clear()
 	_student_owners.clear()
 	_furniture_owners.clear()
 	_zone_owners.clear()
+	_quest_owners.clear()
 	_seen_mod_ids.clear()
 
 	if mod_root_dir.is_empty():
@@ -252,6 +271,15 @@ func get_loaded_schedule_rules() -> Array[Dictionary]:
 		copy.append(rule.duplicate(true))
 	return copy
 
+func get_loaded_economy_overrides() -> Dictionary:
+	return loaded_economy_overrides.duplicate(true)
+
+func get_loaded_shops() -> Dictionary:
+	return loaded_shops.duplicate(true)
+
+func get_loaded_quests() -> Dictionary:
+	return loaded_quests.duplicate(true)
+
 func get_student_extra(student_id: String) -> Dictionary:
 	var val: Variant = loaded_student_extras.get(student_id, {})
 	return (val as Dictionary).duplicate(true) if val is Dictionary else {}
@@ -329,6 +357,9 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 		"furniture": [],
 		"zones": [],
 		"schedule_rules": [],
+		"economy": [],
+		"shops": [],
+		"quests": [],
 		"packages": [],
 		"bgm_dirs": [],
 		"errors": mod_local_errors,
@@ -481,6 +512,7 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 					loaded_zones[zid] = z_entry
 					loaded_zone_ids.append(zid)
 
+	var loaded_economy_keys: Array[String] = []
 	var loaded_schedule_rule_ids: Array[String] = []
 	var schedule_dir: String = mod_dir.path_join("schedule")
 	if DirAccess.dir_exists_absolute(schedule_dir):
@@ -553,6 +585,224 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 									}
 									mod_errors.append(ev_item_err)
 									mod_local_errors.append(ev_item_err)
+					if sc_dict.has("penalty_enforcer"):
+						var sc_pe_res: Dictionary = _parse_penalty_enforcer_dict(sc_dict["penalty_enforcer"], mod_id, rel_sc_file)
+						if bool(sc_pe_res.get("ok", false)):
+							loaded_economy_overrides["penalty_enforcer"] = sc_pe_res.get("data", {})
+							if not loaded_economy_keys.has("penalty_enforcer"):
+								loaded_economy_keys.append("penalty_enforcer")
+						else:
+							var sc_pe_err := {
+								"mod_id": mod_id,
+								"file": rel_sc_file,
+								"reason": str(sc_pe_res.get("error", "Mục 'penalty_enforcer' không hợp lệ")),
+							}
+							mod_errors.append(sc_pe_err)
+							mod_local_errors.append(sc_pe_err)
+
+	var economy_dir: String = mod_dir.path_join("economy")
+	if DirAccess.dir_exists_absolute(economy_dir):
+		var edir := DirAccess.open(economy_dir)
+		if edir != null:
+			var e_files: PackedStringArray = edir.get_files()
+			e_files.sort()
+			for e_name in e_files:
+				if e_name.to_lower().ends_with(".json"):
+					var rel_e_file: String = "economy/%s" % e_name
+					var raw_e_json: String = _read_text_file(economy_dir.path_join(e_name))
+					var parsed_e: Variant = _parse_json_dict(raw_e_json)
+					if not (parsed_e is Dictionary):
+						var e_err := {
+							"mod_id": mod_id,
+							"file": rel_e_file,
+							"reason": "JSON kinh tế không hợp lệ (không phải JSON Object)",
+						}
+						mod_errors.append(e_err)
+						mod_local_errors.append(e_err)
+						continue
+					var ec_dict := parsed_e as Dictionary
+					if ec_dict.has("penalty_enforcer"):
+						var pe_res: Dictionary = _parse_penalty_enforcer_dict(ec_dict["penalty_enforcer"], mod_id, rel_e_file)
+						if bool(pe_res.get("ok", false)):
+							loaded_economy_overrides["penalty_enforcer"] = pe_res.get("data", {})
+							if not loaded_economy_keys.has("penalty_enforcer"):
+								loaded_economy_keys.append("penalty_enforcer")
+						else:
+							var pe_err := {
+								"mod_id": mod_id,
+								"file": rel_e_file,
+								"reason": str(pe_res.get("error", "Mục 'penalty_enforcer' không hợp lệ")),
+							}
+							mod_errors.append(pe_err)
+							mod_local_errors.append(pe_err)
+					if ec_dict.has("dining_venues"):
+						var dv_var: Variant = ec_dict["dining_venues"]
+						if not (dv_var is Dictionary):
+							var dv_type_err := {
+								"mod_id": mod_id,
+								"file": rel_e_file,
+								"reason": "Trường 'dining_venues' phải là JSON Object",
+							}
+							mod_errors.append(dv_type_err)
+							mod_local_errors.append(dv_type_err)
+						else:
+							var dv_dict := dv_var as Dictionary
+							if not loaded_economy_overrides.has("dining_venues") or not (loaded_economy_overrides["dining_venues"] is Dictionary):
+								loaded_economy_overrides["dining_venues"] = {}
+							var dest_venues := loaded_economy_overrides["dining_venues"] as Dictionary
+							var vkeys: Array = dv_dict.keys()
+							vkeys.sort()
+							for vk in vkeys:
+								var vres: Dictionary = _parse_dining_venue_dict(str(vk), dv_dict[vk], mod_id, rel_e_file)
+								if bool(vres.get("ok", false)):
+									var vdata: Dictionary = vres.get("data", {}) as Dictionary
+									var vid: String = str(vres.get("venue_id", ""))
+									dest_venues[vid] = vdata
+									var vtag: String = "venue:%s" % vid
+									if not loaded_economy_keys.has(vtag):
+										loaded_economy_keys.append(vtag)
+								else:
+									var v_err := {
+										"mod_id": mod_id,
+										"file": rel_e_file,
+										"reason": str(vres.get("error", "Cấu hình dining_venues không hợp lệ")),
+									}
+									mod_errors.append(v_err)
+									mod_local_errors.append(v_err)
+
+	var loaded_shop_ids: Array[String] = []
+	var shops_dir: String = mod_dir.path_join("shops")
+	if DirAccess.dir_exists_absolute(shops_dir):
+		var shdir := DirAccess.open(shops_dir)
+		if shdir != null:
+			var sh_files: PackedStringArray = shdir.get_files()
+			sh_files.sort()
+			for sh_name in sh_files:
+				if sh_name.to_lower().ends_with(".json"):
+					var rel_sh_file: String = "shops/%s" % sh_name
+					var raw_sh_json: String = _read_text_file(shops_dir.path_join(sh_name))
+					var parsed_sh: Variant = _parse_json_dict(raw_sh_json)
+					if not (parsed_sh is Dictionary):
+						var sh_err := {
+							"mod_id": mod_id,
+							"file": rel_sh_file,
+							"reason": "JSON cửa hàng không hợp lệ (không phải JSON Object)",
+						}
+						mod_errors.append(sh_err)
+						mod_local_errors.append(sh_err)
+						continue
+					var sres: Dictionary = _parse_shop_file_dict(parsed_sh as Dictionary, mod_id, mod_dir, rel_sh_file)
+					if not bool(sres.get("ok", false)):
+						var sh_verr := {
+							"mod_id": mod_id,
+							"file": rel_sh_file,
+							"reason": str(sres.get("error", "Dữ liệu cửa hàng không hợp lệ")),
+						}
+						mod_errors.append(sh_verr)
+						mod_local_errors.append(sh_verr)
+						continue
+					var sdata: Dictionary = sres.get("data", {}) as Dictionary
+					var sid_key: String = str(sdata.get("shop_id", ""))
+					if not loaded_shops.has(sid_key) or not (loaded_shops[sid_key] is Dictionary):
+						loaded_shops[sid_key] = {
+							"shop_id": sid_key,
+							"name": str(sdata.get("name", "")),
+							"greeting": str(sdata.get("greeting", "")),
+							"zone_id": str(sdata.get("zone_id", "")),
+							"items": [],
+							"mod_ids": [mod_id],
+						}
+					var target_shop := loaded_shops[sid_key] as Dictionary
+					if not str(sdata.get("name", "")).is_empty():
+						target_shop["name"] = str(sdata.get("name", ""))
+					if not str(sdata.get("greeting", "")).is_empty():
+						target_shop["greeting"] = str(sdata.get("greeting", ""))
+					if not str(sdata.get("zone_id", "")).is_empty():
+						target_shop["zone_id"] = str(sdata.get("zone_id", ""))
+					var m_list: Array = target_shop.get("mod_ids", []) if target_shop.get("mod_ids", []) is Array else []
+					if not m_list.has(mod_id):
+						m_list.append(mod_id)
+					target_shop["mod_ids"] = m_list
+					var existing_items: Array = target_shop.get("items", []) if target_shop.get("items", []) is Array else []
+					var new_items: Variant = sdata.get("items", [])
+					if new_items is Array:
+						for nit in (new_items as Array):
+							if not (nit is Dictionary):
+								continue
+							var nid: String = str((nit as Dictionary).get("id", ""))
+							var replaced: bool = false
+							for ei in range(existing_items.size()):
+								if existing_items[ei] is Dictionary and str((existing_items[ei] as Dictionary).get("id", "")) == nid:
+									existing_items[ei] = (nit as Dictionary).duplicate(true)
+									replaced = true
+									break
+							if not replaced:
+								existing_items.append((nit as Dictionary).duplicate(true))
+					target_shop["items"] = existing_items
+					if not loaded_shop_ids.has(sid_key):
+						loaded_shop_ids.append(sid_key)
+
+	var loaded_quest_ids: Array[String] = []
+	var quests_dir: String = mod_dir.path_join("quests")
+	if DirAccess.dir_exists_absolute(quests_dir):
+		var qdir := DirAccess.open(quests_dir)
+		if qdir != null:
+			var q_files: PackedStringArray = qdir.get_files()
+			q_files.sort()
+			for q_name in q_files:
+				if q_name.to_lower().ends_with(".json"):
+					var rel_q_file: String = "quests/%s" % q_name
+					var raw_q_json: String = _read_text_file(quests_dir.path_join(q_name))
+					var parsed_q: Variant = _parse_json_dict(raw_q_json)
+					if not (parsed_q is Dictionary):
+						var q_err := {
+							"mod_id": mod_id,
+							"file": rel_q_file,
+							"reason": "JSON nhiệm vụ không hợp lệ (không phải JSON Object)",
+						}
+						mod_errors.append(q_err)
+						mod_local_errors.append(q_err)
+						continue
+					var qd_root := parsed_q as Dictionary
+					var q_entries: Array = []
+					if qd_root.has("quests"):
+						if not (qd_root["quests"] is Array):
+							var qt_err := {
+								"mod_id": mod_id,
+								"file": rel_q_file,
+								"reason": "Trường 'quests' phải là mảng Array",
+							}
+							mod_errors.append(qt_err)
+							mod_local_errors.append(qt_err)
+							continue
+						q_entries = qd_root["quests"] as Array
+					else:
+						q_entries = [qd_root]
+					for raw_qe in q_entries:
+						var qres: Dictionary = _parse_quest_dict(raw_qe, mod_id, rel_q_file)
+						if not bool(qres.get("ok", false)):
+							var q_verr := {
+								"mod_id": mod_id,
+								"file": rel_q_file,
+								"reason": str(qres.get("error", "Dữ liệu nhiệm vụ không hợp lệ")),
+							}
+							mod_errors.append(q_verr)
+							mod_local_errors.append(q_verr)
+							continue
+						var qdata: Dictionary = qres.get("data", {}) as Dictionary
+						var qid: String = str(qdata.get("quest_id", ""))
+						if _quest_owners.has(qid):
+							var q_conf := {
+								"type": "QUEST_ID_OVERRIDE",
+								"id": qid,
+								"existing_mod": str(_quest_owners[qid]),
+								"overriding_mod": mod_id,
+							}
+							mod_conflicts.append(q_conf)
+							mod_local_conflicts.append(q_conf)
+						_quest_owners[qid] = mod_id
+						loaded_quests[qid] = qdata
+						loaded_quest_ids.append(qid)
 
 	var bgm_dirs: Array[String] = []
 	var mod_bgm_dir: String = mod_dir.path_join("audio/bgm")
@@ -563,6 +813,9 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 	mod_meta["furniture"] = loaded_furniture_ids
 	mod_meta["zones"] = loaded_zone_ids
 	mod_meta["schedule_rules"] = loaded_schedule_rule_ids
+	mod_meta["economy"] = loaded_economy_keys
+	mod_meta["shops"] = loaded_shop_ids
+	mod_meta["quests"] = loaded_quest_ids
 	mod_meta["packages"] = loaded_packages
 	mod_meta["bgm_dirs"] = bgm_dirs
 	mod_meta["errors"] = mod_local_errors
@@ -889,6 +1142,203 @@ func _parse_schedule_event_rule(raw: Variant, mod_id: String, rel_file: String, 
 		"error": "",
 	}
 
+func _parse_penalty_enforcer_dict(raw: Variant, mod_id: String, rel_file: String) -> Dictionary:
+	if not (raw is Dictionary):
+		return {"ok": false, "data": {}, "error": "Mục 'penalty_enforcer' phải là JSON Object"}
+	var d := raw as Dictionary
+	if not d.has("student_id") or not (d["student_id"] is String):
+		return {"ok": false, "data": {}, "error": "Mục 'penalty_enforcer' thiếu trường chuỗi 'student_id'"}
+	var sid: String = str(d["student_id"]).strip_edges().to_lower()
+	if sid.is_empty():
+		return {"ok": false, "data": {}, "error": "Mục 'penalty_enforcer' có 'student_id' rỗng"}
+	if d.has("display_name") and not (d["display_name"] is String):
+		return {"ok": false, "data": {}, "error": "Trường 'display_name' trong 'penalty_enforcer' phải là String"}
+	if d.has("penalty_message") and not (d["penalty_message"] is String):
+		return {"ok": false, "data": {}, "error": "Trường 'penalty_message' trong 'penalty_enforcer' phải là String"}
+	var dname: String = str(d.get("display_name", "")).strip_edges()
+	var pmsg: String = str(d.get("penalty_message", "")).strip_edges()
+	return {
+		"ok": true,
+		"data": {
+			"student_id": sid,
+			"display_name": dname,
+			"penalty_message": pmsg,
+			"mod_id": mod_id,
+			"source_file": rel_file,
+		},
+		"error": "",
+	}
+
+func _parse_dining_venue_dict(raw_vid: String, raw: Variant, mod_id: String, rel_file: String) -> Dictionary:
+	if not (raw is Dictionary):
+		return {"ok": false, "venue_id": "", "data": {}, "error": "Cấu hình quán ăn '%s' phải là JSON Object" % raw_vid}
+	var vid: String = raw_vid.strip_edges().to_lower()
+	if vid == "shiba_seki_ramen":
+		vid = "shiba_ramen"
+	if vid.is_empty():
+		return {"ok": false, "venue_id": "", "data": {}, "error": "Khóa quán ăn trong 'dining_venues' không được rỗng"}
+	var d := raw as Dictionary
+	var schools: Array[String] = []
+	if d.has("preferred_schools"):
+		if not (d["preferred_schools"] is Array):
+			return {"ok": false, "venue_id": vid, "data": {}, "error": "'preferred_schools' của '%s' phải là mảng Array" % vid}
+		for s in (d["preferred_schools"] as Array):
+			schools.append(str(s).strip_edges().to_upper())
+	var clubs: Array[String] = []
+	if d.has("preferred_clubs"):
+		if not (d["preferred_clubs"] is Array):
+			return {"ok": false, "venue_id": vid, "data": {}, "error": "'preferred_clubs' của '%s' phải là mảng Array" % vid}
+		for c in (d["preferred_clubs"] as Array):
+			clubs.append(str(c).strip_edges())
+	var foods: Array[String] = []
+	if d.has("preferred_foods"):
+		if not (d["preferred_foods"] is Array):
+			return {"ok": false, "venue_id": vid, "data": {}, "error": "'preferred_foods' của '%s' phải là mảng Array" % vid}
+		for f in (d["preferred_foods"] as Array):
+			foods.append(str(f).strip_edges().to_lower())
+	return {
+		"ok": true,
+		"venue_id": vid,
+		"data": {
+			"venue_name": str(d.get("venue_name", vid)),
+			"preferred_schools": schools,
+			"preferred_clubs": clubs,
+			"preferred_foods": foods,
+			"bonus_bond_exp": maxi(0, int(d.get("bonus_bond_exp", 15))),
+			"bonus_atk_mult": maxf(0.0, float(d.get("bonus_atk_mult", 0.0))),
+			"bonus_hp_mult": maxf(0.0, float(d.get("bonus_hp_mult", 0.0))),
+			"bonus_def_mult": maxf(0.0, float(d.get("bonus_def_mult", 0.0))),
+			"flavor_note": str(d.get("flavor_note", "")),
+			"mod_id": mod_id,
+			"source_file": rel_file,
+		},
+		"error": "",
+	}
+
+func _parse_shop_file_dict(raw: Dictionary, mod_id: String, _mod_dir: String, rel_file: String) -> Dictionary:
+	if not raw.has("shop_id") or not (raw["shop_id"] is String):
+		return {"ok": false, "data": {}, "error": "Thiếu trường chuỗi 'shop_id'"}
+	var sid: String = str(raw["shop_id"]).strip_edges().to_lower()
+	if sid == "shiba_seki_ramen":
+		sid = "shiba_ramen"
+	if sid.is_empty():
+		return {"ok": false, "data": {}, "error": "Trường 'shop_id' không được rỗng"}
+	for sk in ["name", "greeting", "zone_id"]:
+		if raw.has(sk) and not (raw[sk] is String):
+			return {"ok": false, "data": {}, "error": "Trường '%s' trong '%s' phải là String" % [sk, sid]}
+	var clean_items: Array[Dictionary] = []
+	if raw.has("items"):
+		if not (raw["items"] is Array):
+			return {"ok": false, "data": {}, "error": "Trường 'items' của cửa hàng '%s' phải là mảng Array" % sid}
+		for raw_it in (raw["items"] as Array):
+			if not (raw_it is Dictionary):
+				return {"ok": false, "data": {}, "error": "Mỗi phần tử trong 'items' phải là Dictionary"}
+			var it := raw_it as Dictionary
+			if not it.has("id") or not (it["id"] is String) or str(it["id"]).strip_edges().is_empty():
+				return {"ok": false, "data": {}, "error": "Mỗi vật phẩm trong 'items' phải có trường chuỗi 'id' hợp lệ"}
+			if not it.has("price") or not (it["price"] is int or it["price"] is float) or float(it["price"]) < 0.0:
+				return {"ok": false, "data": {}, "error": "Vật phẩm '%s' phải có 'price' là số >= 0" % str(it["id"])}
+			var iid: String = str(it["id"]).strip_edges()
+			var cat: String = str(it.get("category", "MATERIAL")).strip_edges().to_upper()
+			if cat.is_empty():
+				cat = "MATERIAL"
+			var excl: String = str(it.get("exclusive_school", "")).strip_edges().to_upper()
+			var item_out: Dictionary = {
+				"id": iid,
+				"name": str(it.get("name", iid.replace("_", " ").capitalize())),
+				"category": cat,
+				"price": int(it["price"]),
+				"description": str(it.get("description", "Vật phẩm cửa hàng từ Mod (%s)." % mod_id)),
+				"exclusive_school": excl,
+				"shop_ids": [sid],
+				"mod_id": mod_id,
+				"is_mod": true,
+				"source_file": rel_file,
+			}
+			if it.has("bond_bonus") and (it["bond_bonus"] is int or it["bond_bonus"] is float):
+				item_out["bond_bonus"] = maxi(0, int(it["bond_bonus"]))
+			if it.has("buff") and it["buff"] is Dictionary:
+				item_out["buff"] = (it["buff"] as Dictionary).duplicate(true)
+			clean_items.append(item_out)
+	return {
+		"ok": true,
+		"data": {
+			"shop_id": sid,
+			"name": str(raw.get("name", "")).strip_edges(),
+			"greeting": str(raw.get("greeting", "")).strip_edges(),
+			"zone_id": str(raw.get("zone_id", "")).strip_edges().to_lower(),
+			"items": clean_items,
+		},
+		"error": "",
+	}
+
+func _parse_quest_dict(raw: Variant, mod_id: String, rel_file: String) -> Dictionary:
+	if not (raw is Dictionary):
+		return {"ok": false, "data": {}, "error": "Mỗi nhiệm vụ phải là JSON Object"}
+	var d := raw as Dictionary
+	if not d.has("quest_id") or not (d["quest_id"] is String) or str(d["quest_id"]).strip_edges().is_empty():
+		return {"ok": false, "data": {}, "error": "Thiếu trường chuỗi 'quest_id'"}
+	var qid: String = str(d["quest_id"]).strip_edges()
+	if not d.has("giver_npc_id") or not (d["giver_npc_id"] is String) or str(d["giver_npc_id"]).strip_edges().is_empty():
+		return {"ok": false, "data": {}, "error": "Nhiệm vụ '%s' thiếu trường chuỗi 'giver_npc_id'" % qid}
+	if not d.has("title") or not (d["title"] is String) or str(d["title"]).strip_edges().is_empty():
+		return {"ok": false, "data": {}, "error": "Nhiệm vụ '%s' thiếu trường chuỗi 'title'" % qid}
+	if not d.has("objective_type") or not (d["objective_type"] is String):
+		return {"ok": false, "data": {}, "error": "Nhiệm vụ '%s' thiếu 'objective_type'" % qid}
+	var obj_type: String = str(d["objective_type"]).strip_edges().to_upper()
+	if not VALID_QUEST_OBJECTIVES.has(obj_type):
+		return {"ok": false, "data": {}, "error": "Nhiệm vụ '%s' có 'objective_type' không hợp lệ: %s" % [qid, obj_type]}
+	var rep: String = str(d.get("repeatable", "DAILY")).strip_edges().to_upper()
+	if not VALID_QUEST_REPEATABLES.has(rep):
+		return {"ok": false, "data": {}, "error": "Nhiệm vụ '%s' có 'repeatable' không hợp lệ: %s" % [qid, rep]}
+	var tcount: int = 1
+	if d.has("target_count"):
+		var tcv: Variant = d["target_count"]
+		if not (tcv is int or tcv is float) or int(tcv) < 1:
+			return {"ok": false, "data": {}, "error": "Nhiệm vụ '%s' có 'target_count' phải là số nguyên >= 1" % qid}
+		tcount = int(tcv)
+	var clean_rewards: Dictionary = {
+		"credits": 0,
+		"items": {},
+		"bond_student_id": "",
+		"bond_exp": 0,
+	}
+	if d.has("rewards"):
+		if not (d["rewards"] is Dictionary):
+			return {"ok": false, "data": {}, "error": "Trường 'rewards' của nhiệm vụ '%s' phải là Dictionary" % qid}
+		var rw := d["rewards"] as Dictionary
+		clean_rewards["credits"] = maxi(0, int(rw.get("credits", 0)))
+		clean_rewards["bond_student_id"] = str(rw.get("bond_student_id", "")).strip_edges().to_lower()
+		clean_rewards["bond_exp"] = maxi(0, int(rw.get("bond_exp", 0)))
+		var clean_ritems: Dictionary = {}
+		if rw.has("items") and rw["items"] is Dictionary:
+			for raw_rk in (rw["items"] as Dictionary).keys():
+				var rkid: String = str(raw_rk).strip_edges()
+				var rkq: int = maxi(0, int((rw["items"] as Dictionary)[raw_rk]))
+				if not rkid.is_empty() and rkq > 0:
+					clean_ritems[rkid] = rkq
+		clean_rewards["items"] = clean_ritems
+
+	return {
+		"ok": true,
+		"data": {
+			"quest_id": qid,
+			"zone_id": str(d.get("zone_id", "")).strip_edges().to_lower(),
+			"giver_npc_id": str(d["giver_npc_id"]).strip_edges().to_lower(),
+			"title": str(d["title"]).strip_edges(),
+			"description": str(d.get("description", "")).strip_edges(),
+			"repeatable": rep,
+			"objective_type": obj_type,
+			"target_id": str(d.get("target_id", "*")).strip_edges(),
+			"target_count": tcount,
+			"rewards": clean_rewards,
+			"mod_id": mod_id,
+			"is_mod": true,
+			"source_file": rel_file,
+		},
+		"error": "",
+	}
+
 func _load_pcks_in_dir(dir_path: String) -> Array[String]:
 	var loaded: Array[String] = []
 	var dir := DirAccess.open(dir_path)
@@ -910,6 +1360,9 @@ func _has_mod_contents(dir_path: String) -> bool:
 		or DirAccess.dir_exists_absolute(dir_path.path_join("furniture"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("zones"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("schedule"))
+		or DirAccess.dir_exists_absolute(dir_path.path_join("economy"))
+		or DirAccess.dir_exists_absolute(dir_path.path_join("shops"))
+		or DirAccess.dir_exists_absolute(dir_path.path_join("quests"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("audio/bgm"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("packages"))
 	)

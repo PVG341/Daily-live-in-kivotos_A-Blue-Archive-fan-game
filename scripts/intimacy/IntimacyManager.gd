@@ -10,6 +10,7 @@ const HEADPAT_COMPLETION_EXP: int = 25
 var current_student: StudentData = null
 var gesture_receiver: GestureReceiverScript = GestureReceiverScript.new()
 var bond_tracker: BondProgressTrackerScript = BondProgressTrackerScript.new()
+var external_bond_award: bool = false
 var custom_actions: Dictionary = {}
 var blendshape_weights: Dictionary = {
 	"eye_smile": 0.0,
@@ -75,7 +76,7 @@ func feed_student(item: ItemData) -> Dictionary:
 		blendshape_weights["blush"] = clampf(float(blendshape_weights.get("blush", 0.0)) + blush_gain, 0.0, 1.0)
 
 		var bonus: int = int(result.get("bond_bonus", 0))
-		if current_student != null and not current_student.id.is_empty() and bonus > 0:
+		if not external_bond_award and current_student != null and not current_student.id.is_empty() and bonus > 0:
 			bond_tracker.add_bond_exp(current_student.id, bonus)
 			_sync_student_bond()
 	return result
@@ -94,13 +95,13 @@ func trigger_custom_action(action_id: String) -> bool:
 			if blendshape_weights.has(key):
 				blendshape_weights[key] = clampf(float(config["blendshapes"][key]), 0.0, 1.0)
 	var bonus: int = int(config.get("bond_bonus", 0))
-	if current_student != null and not current_student.id.is_empty() and bonus > 0:
+	if not external_bond_award and current_student != null and not current_student.id.is_empty() and bonus > 0:
 		bond_tracker.add_bond_exp(current_student.id, bonus)
 		_sync_student_bond()
 	return true
 
 func _on_headpat_completed(_satisfaction: float) -> void:
-	if current_student != null and not current_student.id.is_empty():
+	if not external_bond_award and current_student != null and not current_student.id.is_empty():
 		bond_tracker.add_bond_exp(current_student.id, HEADPAT_COMPLETION_EXP)
 		_sync_student_bond()
 

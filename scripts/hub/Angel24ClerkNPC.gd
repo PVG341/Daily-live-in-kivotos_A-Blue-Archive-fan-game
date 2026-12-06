@@ -64,6 +64,9 @@ func _process(delta: float) -> void:
 func get_interaction_type() -> String:
 	return "ANGEL24_CLERK"
 
+func get_quest_giver_id() -> String:
+	return "angel24_sora"
+
 func interact() -> void:
 	clerk_interacted.emit(self)
 

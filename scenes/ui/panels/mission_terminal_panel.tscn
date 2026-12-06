@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/icons/icon_sortie.svg" id="2_sortie"]
 
 [node name="MissionsPanel" type="PanelContainer"]
+clip_contents = true
 layout_mode = 2
 size_flags_vertical = 3
 theme = ExtResource("1_theme")
@@ -105,3 +106,19 @@ theme_type_variation = &"SchaleAccentButton"
 icon = ExtResource("2_sortie")
 expand_icon = true
 text = "XUẤT KÍCH (LAUNCH SORTIE)"
+
+[node name="ZoneQuestsSep" type="HSeparator" parent="MissionsScroll/MissionsRoot"]
+layout_mode = 2
+
+[node name="ZoneQuestsTitle" type="Label" parent="MissionsScroll/MissionsRoot"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.42, 0.78, 1)
+theme_override_font_sizes/font_size = 15
+text = "5. Nhiệm vụ Khu vực (Hub NPC):"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="ZoneQuestsBox" type="VBoxContainer" parent="MissionsScroll/MissionsRoot"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

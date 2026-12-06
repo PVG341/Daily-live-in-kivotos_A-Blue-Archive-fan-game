@@ -2,6 +2,8 @@
 class_name DailyPickupItem
 extends InteractableBase
 
+const ZoneQuestServiceScript := preload("res://scripts/hub/ZoneQuestService.gd")
+
 signal pickup_collected(pickup_id: String, item_id: String, quantity: int)
 
 @export var pickup_id: String = "abydos_scrap_1"
@@ -123,6 +125,11 @@ func collect_pickup(save_mgr_override: Node = null, dcm_override: Node = null) -
 		save_mgr.call(&"mark_daily_pickup_collected", pickup_id, cur_day)
 	if save_mgr.has_method(&"add_inventory_item"):
 		save_mgr.call(&"add_inventory_item", item_id, qty)
+	var quest_svc := ZoneQuestServiceScript.new()
+	quest_svc.record_event("COLLECT_PICKUP", pickup_id, 1, {
+		"save_manager": save_mgr,
+		"day_cycle": dcm_override,
+	})
 	refresh_pickup_state(save_mgr, dcm_override)
 	pickup_collected.emit(pickup_id, item_id, qty)
 	if is_inside_tree() and get_tree() != null and get_tree().current_scene != null:

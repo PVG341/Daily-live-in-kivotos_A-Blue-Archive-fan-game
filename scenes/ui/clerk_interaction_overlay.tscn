@@ -71,6 +71,10 @@ custom_minimum_size = Vector2(260, 42)
 layout_mode = 2
 text = "🛒 Mua hàng (Cửa hàng Tiếp tế)"
 
+[node name="ZoneQuestButtonsBox" type="VBoxContainer" parent="DropdownAnchorPanel/MenuVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
 [node name="LeaveClerkButton" type="Button" parent="DropdownAnchorPanel/MenuVBox"]
 custom_minimum_size = Vector2(260, 38)
 layout_mode = 2

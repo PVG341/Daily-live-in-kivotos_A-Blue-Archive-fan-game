@@ -11,6 +11,7 @@ signal dining_buff_granted(student_id: String, buff_data: Dictionary)
 signal student_info_requested(student_id: String)
 signal closeup_mode_changed(active: bool)
 signal farewell_started(student_id: String)
+signal zone_quest_updated(quest_id: String)
 
 enum InteractionState {
 	CLOSED,
@@ -21,6 +22,9 @@ enum InteractionState {
 }
 
 const StudentCatalogServiceScript := preload("res://scripts/hub/StudentCatalogService.gd")
+const EconomyComfortServiceScript := preload("res://scripts/hub/EconomyComfortService.gd")
+const ZoneQuestServiceScript := preload("res://scripts/hub/ZoneQuestService.gd")
+const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
 const BondProgressTrackerScript := preload("res://scripts/intimacy/BondProgressTracker.gd")
 const IntimacyManagerScript := preload("res://scripts/intimacy/IntimacyManager.gd")
 const ItemRowPrefab := preload("res://scenes/ui/components/item_action_row.tscn")
@@ -37,6 +41,7 @@ var current_student_data: StudentData = null
 var current_npc: Node = null
 var current_sensei: Node = null
 var walk_away_distance: float = DEFAULT_WALK_AWAY_DISTANCE
+var is_office_zone_override: Variant = null
 
 var save_manager_override: Node = null
 var day_cycle_override: Node = null
@@ -44,6 +49,8 @@ var mod_loader_override: Node = null
 var event_bus_override: Node = null
 
 var _catalog := StudentCatalogServiceScript.new()
+var _economy := EconomyComfortServiceScript.new()
+var _zone_quest_service := ZoneQuestServiceScript.new()
 var _bond_tracker := BondProgressTrackerScript.new()
 var _talk_awarded_this_session: bool = false
 var _talk_index: int = 0
@@ -266,12 +273,18 @@ func perform_talk() -> String:
 	_talk_index += 1
 	if not _talk_awarded_this_session:
 		_talk_awarded_this_session = true
-		var res: Dictionary = _apply_bond_exp(current_student_id, 10)
+		var res: Dictionary = _apply_bond_exp(current_student_id, 10, "HUB_TALK")
 		_commit_bond_change(current_student_id, res)
 		if bool(res.get("locked_by_gate", false)):
 			line += "\n[+0 EXP — Cần mở khóa Bond Quest Lv.%d]" % int(res.get("gate_level", lvl_before))
 		else:
-			line += "\n(+10 Bond EXP)"
+			line += "\n(+%d Bond EXP)" % int(res.get("awarded_exp", 10))
+	var q_updated: Array[String] = _zone_quest_service.record_event("TALK_TO_NPC", current_student_id, 1, {
+		"save_manager": _get_save_manager(),
+		"mod_loader": ml,
+	})
+	if not q_updated.is_empty():
+		zone_quest_updated.emit(q_updated[0])
 	if _dialogue_lbl != null:
 		_dialogue_lbl.text = line
 	if current_npc != null and is_instance_valid(current_npc) and current_npc.has_method(&"play_reaction"):
@@ -310,8 +323,9 @@ func give_gift(item_id: String) -> Dictionary:
 	var fav_gift: String = str(prof.get("favorite_gift", ""))
 	var is_fav: bool = (item_id == fav_gift)
 	var exp_gain: int = int(round(float(base_bonus) * (1.5 if is_fav else 1.0)))
-	var res: Dictionary = _apply_bond_exp(current_student_id, exp_gain)
+	var res: Dictionary = _apply_bond_exp(current_student_id, exp_gain, "HUB_GIFT")
 	_commit_bond_change(current_student_id, res)
+	var awarded_exp: int = int(res.get("awarded_exp", exp_gain)) if not bool(res.get("locked_by_gate", false)) else 0
 
 	if current_npc != null and is_instance_valid(current_npc) and current_npc.has_method(&"play_reaction"):
 		current_npc.call(&"play_reaction")
@@ -319,18 +333,18 @@ func give_gift(item_id: String) -> Dictionary:
 	var react_text: String = _catalog.get_gift_reaction_line(current_student_id, item_id, is_fav, ml)
 	if is_fav:
 		react_text = "★ [Quà Yêu Thích] " + react_text
-		_show_reaction_bubble("♥ Đúng món thích! +%d EXP" % exp_gain)
+		_show_reaction_bubble("♥ Đúng món thích! +%d EXP" % awarded_exp)
 	else:
-		_show_reaction_bubble("🎁 +%d EXP" % exp_gain)
+		_show_reaction_bubble("🎁 +%d EXP" % awarded_exp)
 
 	if bool(res.get("locked_by_gate", false)):
 		react_text += "\n[Bond Lv.%d tạm khóa — Hãy hoàn thành Bond Quest!]" % int(res.get("gate_level", 5))
 	else:
-		react_text += "\n(+%d Bond EXP%s)" % [exp_gain, " | Ưa thích x1.5!" if is_fav else ""]
+		react_text += "\n(+%d Bond EXP%s)" % [awarded_exp, " | Ưa thích x1.5!" if is_fav else ""]
 	if _dialogue_lbl != null:
 		_dialogue_lbl.text = react_text
 	_refresh_all_panels()
-	return {"success": true, "favorite": is_fav, "exp_gain": exp_gain, "bond_result": res}
+	return {"success": true, "favorite": is_fav, "exp_gain": awarded_exp, "bond_result": res}
 
 func feed_student_quick(item_id: String) -> Dictionary:
 	if not is_open or current_student_id.is_empty() or item_id.is_empty():
@@ -350,8 +364,9 @@ func feed_student_quick(item_id: String) -> Dictionary:
 	var prof: Dictionary = _catalog.get_student_profile(current_student_id, ml)
 	var is_fav: bool = (item_id == str(prof.get("favorite_food", "")))
 	var exp_gain: int = int(round(float(item_data.bond_bonus) * (1.5 if is_fav else 1.0)))
-	var res: Dictionary = _apply_bond_exp(current_student_id, exp_gain)
+	var res: Dictionary = _apply_bond_exp(current_student_id, exp_gain, "HUB_FOOD_OFFICE")
 	_commit_bond_change(current_student_id, res)
+	var awarded_exp: int = int(res.get("awarded_exp", exp_gain)) if not bool(res.get("locked_by_gate", false)) else 0
 
 	var buff: Dictionary = _build_dining_buff_payload(item_id, prof, is_fav)
 	if save_mgr.has_method(&"set_dining_buff"):
@@ -367,9 +382,9 @@ func feed_student_quick(item_id: String) -> Dictionary:
 		react_line = str((react_dict as Dictionary).get("favorite" if is_fav else "normal", react_line))
 	_show_reaction_bubble("♪ Ngon quá!" if not is_fav else "★ Ngon tuyệt!")
 	if _dialogue_lbl != null:
-		_dialogue_lbl.text = "%s\n(+%d Bond EXP | Dining Buff 1 trận: %s)" % [react_line, exp_gain, str(buff.get("label", ""))]
+		_dialogue_lbl.text = "%s\n(+%d Bond EXP | Dining Buff 1 trận: %s)" % [react_line, awarded_exp, str(buff.get("label", ""))]
 	_refresh_all_panels()
-	return {"success": true, "favorite": is_fav, "exp_awarded": exp_gain, "buff": buff, "bond_result": res}
+	return {"success": true, "favorite": is_fav, "exp_awarded": awarded_exp, "buff": buff, "bond_result": res}
 
 func select_skin(skin_id: String) -> bool:
 	if current_student_id.is_empty() or skin_id.is_empty():
@@ -435,6 +450,7 @@ func enter_intimacy_closeup() -> bool:
 	_free_intimacy_instance()
 	_intimacy_instance = IntimacyManagerScript.new()
 	_intimacy_instance.name = "DirectWorldIntimacyLogic"
+	_intimacy_instance.set(&"external_bond_award", true)
 	add_child(_intimacy_instance)
 
 	is_closeup_active = true
@@ -509,10 +525,13 @@ func perform_closeup_headpat_stroke(delta: Vector2) -> Dictionary:
 		_headpat_completed_flag = false
 		_had_closeup_interaction = true
 		_play_sfx("headpat")
-		_sync_from_intimacy_tracker()
+		var pat_res: Dictionary = _apply_bond_exp(current_student_id, IntimacyManagerScript.HEADPAT_COMPLETION_EXP, "HUB_HEADPAT")
+		_commit_bond_change(current_student_id, pat_res)
+		_sync_tracker_to_intimacy_instance()
 		var new_lvl: int = _bond_tracker.get_bond_level(current_student_id)
 		var new_exp: int = _bond_tracker.get_bond_exp(current_student_id)
-		var gated: bool = _bond_tracker.is_bond_gate_locked(current_student_id)
+		var gated: bool = bool(pat_res.get("locked_by_gate", false))
+		var awarded_pat_exp: int = int(pat_res.get("awarded_exp", 25)) if not gated else 0
 		var prof: Dictionary = _catalog.get_student_profile(current_student_id, _get_mod_loader())
 		var lines: Variant = prof.get("headpat_reactions", [])
 		var react: String = "Đầu được xoa dịu nhẹ..."
@@ -523,8 +542,8 @@ func perform_closeup_headpat_stroke(delta: Vector2) -> Dictionary:
 			if gated:
 				_dialogue_lbl.text = "%s\n[Cấp %d tạm khóa — Cần hoàn thành Bond Quest]" % [react, new_lvl]
 			else:
-				_dialogue_lbl.text = "%s\n(+25 Bond EXP)" % react
-		_show_reaction_bubble("♥ +25 EXP")
+				_dialogue_lbl.text = "%s\n(+%d Bond EXP)" % [react, awarded_pat_exp]
+		_show_reaction_bubble("♥ +%d EXP" % awarded_pat_exp)
 		if current_npc != null and is_instance_valid(current_npc) and current_npc.has_method(&"play_reaction"):
 			current_npc.call(&"play_reaction")
 		_refresh_all_panels()
@@ -532,6 +551,7 @@ func perform_closeup_headpat_stroke(delta: Vector2) -> Dictionary:
 		return {
 			"completed": true,
 			"satisfaction": satisfaction,
+			"awarded_exp": awarded_pat_exp,
 			"new_level": new_lvl,
 			"new_exp": new_exp,
 		}
@@ -582,13 +602,14 @@ func perform_closeup_feed(item_id: String) -> Dictionary:
 
 	var feed_res_var: Variant = _intimacy_instance.call("feed_student", item_data)
 	var feed_res: Dictionary = feed_res_var if feed_res_var is Dictionary else {}
+	var base_feed_exp: int = int(feed_res.get("bond_bonus", item_data.bond_bonus))
+	var bond_res: Dictionary = _apply_bond_exp(current_student_id, base_feed_exp, "HUB_FOOD_OFFICE")
+	_commit_bond_change(current_student_id, bond_res)
+	_sync_tracker_to_intimacy_instance()
 	_had_closeup_interaction = true
 	_play_sfx("buy")
-	_sync_from_intimacy_tracker()
 
 	var ml: Node = _get_mod_loader()
-	if is_closeup_active:
-		_had_closeup_interaction = true
 	var prof: Dictionary = _catalog.get_student_profile(current_student_id, ml)
 	var is_fav: bool = (item_id == str(prof.get("favorite_food", "")))
 	var buff: Dictionary = _build_dining_buff_payload(item_id, prof, is_fav)
@@ -605,13 +626,71 @@ func perform_closeup_feed(item_id: String) -> Dictionary:
 	var react_line: String = "Món ăn ngon lắm!"
 	if react_dict is Dictionary:
 		react_line = str((react_dict as Dictionary).get("favorite" if is_fav else "normal", react_line))
-	var exp_awarded: int = int(feed_res.get("bond_bonus", item_data.bond_bonus))
+	var exp_awarded: int = int(bond_res.get("awarded_exp", base_feed_exp)) if not bool(bond_res.get("locked_by_gate", false)) else 0
 	if _dialogue_lbl != null:
 		_dialogue_lbl.text = "%s\n(+%d Bond EXP | Dining Buff 1 trận đã kích hoạt: %s)" % [react_line, exp_awarded, str(buff.get("label", ""))]
 
 	_refresh_closeup_ui()
 	_refresh_all_panels()
-	return {"success": true, "feed_result": feed_res, "buff": buff, "favorite": is_fav, "exp_awarded": exp_awarded}
+	return {"success": true, "feed_result": feed_res, "buff": buff, "favorite": is_fav, "exp_awarded": exp_awarded, "bond_result": bond_res}
+
+func accept_zone_quest(quest_id: String) -> Dictionary:
+	if current_student_id.is_empty():
+		return {"ok": false, "error": "NO_STUDENT"}
+	var res: Dictionary = _zone_quest_service.accept_quest(quest_id, {
+		"save_manager": _get_save_manager(),
+		"day_cycle": _get_day_cycle(),
+		"mod_loader": _get_mod_loader(),
+		"event_bus": _get_event_bus(),
+	})
+	if bool(res.get("ok", false)):
+		var qdef: Dictionary = res.get("quest", {}) as Dictionary
+		if _dialogue_lbl != null:
+			_dialogue_lbl.text = "✦ Đã nhận nhiệm vụ từ %s: %s\n%s" % [
+				str(_catalog.get_student_profile(current_student_id, _get_mod_loader()).get("student_name", current_student_id)),
+				str(qdef.get("title", quest_id)),
+				str(qdef.get("description", "")),
+			]
+		zone_quest_updated.emit(quest_id)
+	_refresh_all_panels()
+	return res
+
+func turn_in_zone_quest(quest_id: String) -> Dictionary:
+	if current_student_id.is_empty():
+		return {"ok": false, "error": "NO_STUDENT"}
+	var save_mgr: Node = _get_save_manager()
+	var res: Dictionary = _zone_quest_service.turn_in_quest(quest_id, {
+		"save_manager": save_mgr,
+		"day_cycle": _get_day_cycle(),
+		"mod_loader": _get_mod_loader(),
+		"event_bus": _get_event_bus(),
+	})
+	if bool(res.get("ok", false)):
+		if save_mgr != null and save_mgr.has_method(&"hydrate_bond_tracker"):
+			save_mgr.call(&"hydrate_bond_tracker", _bond_tracker, current_student_id)
+		var new_lvl: int = _bond_tracker.get_bond_level(current_student_id)
+		var new_exp: int = _bond_tracker.get_bond_exp(current_student_id)
+		if current_npc != null and is_instance_valid(current_npc) and current_npc.has_method(&"refresh_bond_display"):
+			current_npc.call(&"refresh_bond_display", new_lvl)
+		bond_updated.emit(current_student_id, new_lvl, new_exp)
+		var parts: PackedStringArray = []
+		var cr: int = int(res.get("credits", 0))
+		if cr > 0:
+			parts.append("+%d Credits" % cr)
+		var items_var: Variant = res.get("items", {})
+		if items_var is Dictionary:
+			for iid in (items_var as Dictionary).keys():
+				parts.append("%s x%d" % [str(iid), int((items_var as Dictionary)[iid])])
+		var b_res_var: Variant = res.get("bond_result", {})
+		if b_res_var is Dictionary and int((b_res_var as Dictionary).get("awarded_exp", 0)) > 0:
+			parts.append("+%d Bond EXP" % int((b_res_var as Dictionary).get("awarded_exp", 0)))
+		if _dialogue_lbl != null:
+			_dialogue_lbl.text = "✓ Hoàn thành nhiệm vụ: %s!\nPhần thưởng: %s" % [str(res.get("title", quest_id)), ", ".join(parts)]
+		if current_npc != null and is_instance_valid(current_npc) and current_npc.has_method(&"play_reaction"):
+			current_npc.call(&"play_reaction")
+		zone_quest_updated.emit(quest_id)
+	_refresh_all_panels()
+	return res
 
 func get_intimacy_instance() -> Node:
 	return _intimacy_instance
@@ -679,6 +758,18 @@ func _sync_from_intimacy_tracker() -> void:
 		current_npc.call(&"refresh_bond_display", lvl)
 	bond_updated.emit(current_student_id, lvl, exp_val)
 
+func _sync_tracker_to_intimacy_instance() -> void:
+	if _intimacy_instance == null or not is_instance_valid(_intimacy_instance) or current_student_id.is_empty():
+		return
+	var lvl: int = _bond_tracker.get_bond_level(current_student_id)
+	var exp_val: int = _bond_tracker.get_bond_exp(current_student_id)
+	var tracker_obj: Object = _intimacy_instance.get(&"bond_tracker") as Object
+	if tracker_obj != null and tracker_obj.has_method(&"seed_student_bond"):
+		tracker_obj.call(&"seed_student_bond", current_student_id, lvl, exp_val)
+	if current_student_data != null:
+		current_student_data.bond_level = lvl
+		current_student_data.bond_exp = exp_val
+
 func _commit_bond_change(student_id: String, res: Dictionary) -> void:
 	var save_mgr: Node = _get_save_manager()
 	if save_mgr != null and save_mgr.has_method(&"sync_from_bond_tracker"):
@@ -689,24 +780,26 @@ func _commit_bond_change(student_id: String, res: Dictionary) -> void:
 		current_npc.call(&"refresh_bond_display", new_lvl)
 	bond_updated.emit(student_id, new_lvl, new_exp)
 
-func _apply_bond_exp(student_id: String, exp_amount: int) -> Dictionary:
-	if _bond_tracker.is_bond_gate_locked(student_id):
-		var cur_lvl: int = _bond_tracker.get_bond_level(student_id)
-		return {
-			"locked_by_gate": true,
-			"gate_level": cur_lvl,
-			"new_level": cur_lvl,
-			"new_exp": _bond_tracker.get_bond_exp(student_id),
-		}
-	var before_lvl: int = _bond_tracker.get_bond_level(student_id)
-	_bond_tracker.add_bond_exp(student_id, exp_amount)
-	var after_lvl: int = _bond_tracker.get_bond_level(student_id)
-	return {
-		"locked_by_gate": false,
-		"leveled_up": after_lvl > before_lvl,
-		"new_level": after_lvl,
-		"new_exp": _bond_tracker.get_bond_exp(student_id),
-	}
+func _is_in_office_zone() -> bool:
+	if is_office_zone_override is bool:
+		return bool(is_office_zone_override)
+	var save_mgr: Node = _get_save_manager()
+	if save_mgr != null and &"current_zone" in save_mgr:
+		var zid: String = str(save_mgr.get(&"current_zone")).strip_edges().to_lower()
+		if not zid.is_empty():
+			var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(zid, _get_mod_loader())
+			if not zdef.is_empty():
+				return bool(zdef.get("is_office_zone", false))
+	return true
+
+func _apply_bond_exp(student_id: String, exp_amount: int, source: String = "HUB_TALK") -> Dictionary:
+	return _economy.award_bond_exp(student_id, exp_amount, source, {
+		"save_manager": _get_save_manager(),
+		"event_bus": _get_event_bus(),
+		"bond_tracker": _bond_tracker,
+		"skip_hydrate": true,
+		"is_office_zone": _is_in_office_zone(),
+	})
 
 func _check_walked_away() -> bool:
 	if current_sensei == null or not is_instance_valid(current_sensei):
@@ -953,13 +1046,70 @@ func _refresh_all_panels() -> void:
 		]
 
 	if _talk_daily_btn != null:
-		_talk_daily_btn.text = "Nói chuyện hằng ngày %s" % ("(Đã nhận EXP)" if _talk_awarded_this_session else "(+10 EXP)")
+		var talk_preview: int = 10
+		if _is_in_office_zone() and save_mgr != null and &"office_comfort_score" in save_mgr:
+			talk_preview = maxi(10, int(round(10.0 * EconomyComfortServiceScript.get_bond_exp_multiplier(int(save_mgr.get(&"office_comfort_score"))))))
+		_talk_daily_btn.text = "Nói chuyện hằng ngày %s" % ("(Đã nhận EXP)" if _talk_awarded_this_session else ("(+%d EXP)" % talk_preview))
 
 	_rebuild_gift_list(save_mgr, fav_gift_id)
 	_rebuild_quest_list(save_mgr, cur_lvl, ml)
 	_rebuild_food_list_into(_food_list_box, save_mgr, fav_food_id)
+	_rebuild_zone_quest_buttons(save_mgr, ml)
 	_refresh_closeup_ui()
 	_resize_dropdown_snug()
+
+func _rebuild_zone_quest_buttons(save_mgr: Node, ml: Node) -> void:
+	var qbox := find_child("ZoneQuestButtonsBox", true, false) as VBoxContainer
+	if qbox == null and _root_menu_box != null:
+		qbox = VBoxContainer.new()
+		qbox.name = "ZoneQuestButtonsBox"
+		qbox.add_theme_constant_override(&"separation", 5)
+		_root_menu_box.add_child(qbox)
+		if _menu_leave_btn != null and _menu_leave_btn.get_parent() == _root_menu_box:
+			_root_menu_box.move_child(qbox, _menu_leave_btn.get_index())
+	_clear_container(qbox)
+	if qbox == null or current_student_id.is_empty():
+		return
+	var ctx: Dictionary = {
+		"save_manager": save_mgr,
+		"day_cycle": _get_day_cycle(),
+		"mod_loader": ml,
+		"event_bus": _get_event_bus(),
+	}
+	var active_qs: Array[Dictionary] = _zone_quest_service.get_turn_in_quests_for_npc(current_student_id, ctx)
+	for aq in active_qs:
+		var qid: String = str(aq.get("quest_id", ""))
+		var title: String = str(aq.get("title", qid))
+		var prog: int = int(aq.get("progress", 0))
+		var req: int = int(aq.get("target_count", 1))
+		var ready: bool = bool(aq.get("ready", false))
+		var btn: Button = _make_row_button()
+		btn.name = "StudentZoneQuestBtn_%s" % qid
+		btn.custom_minimum_size = Vector2(288, 36)
+		if ready:
+			btn.theme_type_variation = &"SchaleAccentButton"
+			btn.text = "✓ Trả NV: %s" % title
+			var cap_qid: String = qid
+			btn.pressed.connect(func() -> void: turn_in_zone_quest(cap_qid), CONNECT_DEFERRED)
+		else:
+			btn.text = "⏳ %s (%d/%d)" % [title, prog, req]
+			btn.disabled = true
+		btn.tooltip_text = "%s\n%s" % [title, str(aq.get("description", ""))]
+		qbox.add_child(btn)
+
+	var avail_qs: Array[Dictionary] = _zone_quest_service.get_available_quests_for_npc(current_student_id, ctx)
+	for nq in avail_qs:
+		var qid2: String = str(nq.get("quest_id", ""))
+		var title2: String = str(nq.get("title", qid2))
+		var btn2: Button = _make_row_button()
+		btn2.name = "StudentZoneQuestBtn_%s" % qid2
+		btn2.custom_minimum_size = Vector2(288, 36)
+		btn2.text = "! Nhận NV: %s" % title2
+		btn2.tooltip_text = "%s\n%s" % [title2, str(nq.get("description", ""))]
+		var cap_qid2: String = qid2
+		btn2.pressed.connect(func() -> void: accept_zone_quest(cap_qid2), CONNECT_DEFERRED)
+		qbox.add_child(btn2)
+	qbox.visible = qbox.get_child_count() > 0
 
 func _make_row_button(icon_tex: Texture2D = null) -> Button:
 	var btn := ItemRowPrefab.instantiate() as Button

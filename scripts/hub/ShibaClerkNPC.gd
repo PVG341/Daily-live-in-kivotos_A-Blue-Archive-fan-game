@@ -147,6 +147,9 @@ func _make_box_mesh(node_name: String, sz: Vector3, col: Color) -> MeshInstance3
 func get_interaction_type() -> String:
 	return "SHIBA_RAMEN_CLERK"
 
+func get_quest_giver_id() -> String:
+	return "master_shiba"
+
 func get_clerk_display_name() -> String:
 	return "Master Shiba — Shiba Seki Ramen"
 

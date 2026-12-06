@@ -27,8 +27,11 @@ const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.g
 const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
 const ShibaClerkNPCScript := preload("res://scripts/hub/ShibaClerkNPC.gd")
 const RamenShopScene := preload("res://scenes/ui/ramen_shop_overlay.tscn")
+const SenseiWorkScene := preload("res://scenes/ui/sensei_work_overlay.tscn")
 const DailyPickupItemScript := preload("res://scripts/hub/DailyPickupItem.gd")
 const StudentScheduleServiceScript := preload("res://scripts/hub/StudentScheduleService.gd")
+const EconomyComfortServiceScript := preload("res://scripts/hub/EconomyComfortService.gd")
+const ZoneQuestServiceScript := preload("res://scripts/hub/ZoneQuestService.gd")
 const TITLE_SCREEN_SCENE: String = "res://scenes/ui/main_menu.tscn"
 
 @export var hud_path: NodePath
@@ -56,6 +59,7 @@ var furniture_crafting_overlay: Control = null
 var office_build_overlay: Control = null
 var rest_sofa_overlay: Control = null
 var ramen_shop_overlay: Control = null
+var sensei_work_overlay: Control = null
 var clerk_interaction_overlay: Control = null
 var save_load_overlay: Control = null
 var cooking_station: Node = null
@@ -66,6 +70,7 @@ var angel24_clerk: InteractableBase = null
 var shiba_clerk: InteractableBase = null
 var crafting_station: InteractableBase = null
 var rest_sofa_station: InteractableBase = null
+var work_desk_station: InteractableBase = null
 var bus_stop_station: InteractableBase = null
 var abydos_taskboard_station: InteractableBase = null
 var current_zone_id: String = ""
@@ -77,9 +82,12 @@ var visitor_spawner := VisitorSpawnerScript.new()
 var _sortie_service := SortieDispatchServiceScript.new()
 var _catalog := StudentCatalogServiceScript.new()
 var _schedule_service := StudentScheduleServiceScript.new()
+var _economy_service := EconomyComfortServiceScript.new()
+var _zone_quest_service := ZoneQuestServiceScript.new()
 var invite_arrival_delay_override: float = -1.0
 var last_shift_notification: String = ""
 var last_missed_shift_notification: String = ""
+var last_weekly_penalty_notification: String = ""
 var _pending_shift_refresh: bool = false
 var _pending_shift_reason: String = ""
 var _pending_arrived_names: Array[String] = []
@@ -96,6 +104,7 @@ var _crafting_layer: CanvasLayer = null
 var _build_layer: CanvasLayer = null
 var _rest_layer: CanvasLayer = null
 var _ramen_layer: CanvasLayer = null
+var _work_layer: CanvasLayer = null
 var _clerk_layer: CanvasLayer = null
 var _save_load_layer: CanvasLayer = null
 var _saved_hub_pos: Vector3 = Vector3.ZERO
@@ -124,6 +133,7 @@ func _ready() -> void:
 	current_zone_id = _detect_current_zone_id(mod_loader_node)
 	_zone_def = WorldMapCatalogScript.get_zone_def(current_zone_id, mod_loader_node) if not current_zone_id.is_empty() else {}
 	_ensure_mission_terminal()
+	_ensure_work_desk_station()
 	_ensure_lighting_controller()
 	_ensure_decoration_controller()
 	_ensure_hub_stations()
@@ -161,6 +171,7 @@ func _ready() -> void:
 		sync_schedule_clock(init_day, init_tod, false, false)
 	refresh_office_visitors()
 	_schedule_unread_missed_shift_notes()
+	_schedule_pending_weekly_penalty_notice()
 	_refresh_daily_pickups()
 	_sync_lighting_and_clock(true)
 	_apply_graphics_settings_to_hub()
@@ -275,6 +286,10 @@ func _handle_escape() -> void:
 		rest_sofa_overlay.call(&"close_rest_menu")
 		_sync_mouse_mode()
 		return
+	if sensei_work_overlay != null and is_instance_valid(sensei_work_overlay) and bool(sensei_work_overlay.get(&"is_open")):
+		sensei_work_overlay.call(&"close_work_menu")
+		_sync_mouse_mode()
+		return
 	if cooking_station != null and is_instance_valid(cooking_station) and (&"is_cooking_active" in cooking_station and cooking_station.get(&"is_cooking_active") == true):
 		if cooking_station.has_method(&"close_cooking"):
 			cooking_station.call(&"close_cooking")
@@ -335,6 +350,8 @@ func _is_blocking_modal_open() -> bool:
 		return true
 	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")):
 		return true
+	if sensei_work_overlay != null and is_instance_valid(sensei_work_overlay) and bool(sensei_work_overlay.get(&"is_open")):
+		return true
 	return false
 
 func _handle_toggle_phone() -> void:
@@ -366,6 +383,8 @@ func _handle_toggle_student_roster() -> void:
 	if furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")):
 		return
 	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")):
+		return
+	if sensei_work_overlay != null and is_instance_valid(sensei_work_overlay) and bool(sensei_work_overlay.get(&"is_open")):
 		return
 	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and bool(clerk_interaction_overlay.get(&"is_open")):
 		return
@@ -638,6 +657,7 @@ func _sync_mouse_mode() -> void:
 		or (ramen_shop_overlay != null and is_instance_valid(ramen_shop_overlay) and bool(ramen_shop_overlay.get(&"is_open")))
 		or (furniture_crafting_overlay != null and is_instance_valid(furniture_crafting_overlay) and bool(furniture_crafting_overlay.get(&"is_open")))
 		or (rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and bool(rest_sofa_overlay.get(&"is_open")))
+		or (sensei_work_overlay != null and is_instance_valid(sensei_work_overlay) and bool(sensei_work_overlay.get(&"is_open")))
 		or (decoration_controller != null and is_instance_valid(decoration_controller) and decoration_controller.is_build_mode_active)
 		or overlay_closeup
 	)
@@ -720,6 +740,58 @@ func _ensure_mission_terminal() -> void:
 
 	desk.add_child(term)
 	mission_terminal = term
+
+func _ensure_work_desk_station() -> void:
+	if work_desk_station != null and is_instance_valid(work_desk_station):
+		return
+	var existing := find_child("WorkDeskStation", true, false) as InteractableBase
+	if existing != null:
+		work_desk_station = existing
+		return
+	var desk := find_child("SenseiDesk", true, false) as Node3D
+	if desk == null:
+		return
+	var wd := HubStationInteractableScript.new()
+	wd.name = "WorkDeskStation"
+	wd.station_type = "SENSEI_WORK"
+	wd.interaction_prompt = "[E] Hồ sơ Hành chính (Làm việc kiếm Credits)"
+	wd.position = Vector3(-0.46, 0.54, 0.36)
+
+	var col := CollisionShape3D.new()
+	col.name = "WorkCollision"
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.38, 0.28, 0.24)
+	col.shape = box
+	wd.add_child(col)
+
+	var stack := MeshInstance3D.new()
+	stack.name = "PaperworkStackMesh"
+	var pmesh := BoxMesh.new()
+	pmesh.size = Vector3(0.28, 0.055, 0.20)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.95, 0.97, 1.0)
+	pmesh.material = pmat
+	stack.mesh = pmesh
+	stack.position = Vector3(0.0, -0.11, 0.0)
+	wd.add_child(stack)
+
+	var top_folder := MeshInstance3D.new()
+	top_folder.name = "SchaleFolderMesh"
+	var fmesh := BoxMesh.new()
+	fmesh.size = Vector3(0.25, 0.018, 0.17)
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.14, 0.65, 0.96)
+	fmat.emission_enabled = true
+	fmat.emission = Color(0.14, 0.65, 0.96)
+	fmat.emission_energy_multiplier = 0.45
+	fmesh.material = fmat
+	top_folder.mesh = fmesh
+	top_folder.position = Vector3(0.0, -0.072, 0.0)
+	top_folder.rotation_degrees.y = 8.0
+	wd.add_child(top_folder)
+
+	desk.add_child(wd)
+	work_desk_station = wd
 
 func _on_mission_terminal_activated(_terminal: Node) -> void:
 	if phone_os != null:
@@ -1080,6 +1152,21 @@ func _ensure_phase3c_overlays() -> void:
 				_ramen_layer.add_child(inst)
 				ramen_shop_overlay = inst
 
+	if sensei_work_overlay == null or not is_instance_valid(sensei_work_overlay):
+		var ex_work := find_child("SenseiWorkOverlay", true, false) as Control
+		if ex_work != null:
+			sensei_work_overlay = ex_work
+		elif SenseiWorkScene != null:
+			var inst := SenseiWorkScene.instantiate() as Control
+			if inst != null:
+				if _work_layer == null or not is_instance_valid(_work_layer):
+					_work_layer = CanvasLayer.new()
+					_work_layer.name = "SenseiWorkLayer"
+					_work_layer.layer = 32
+					add_child(_work_layer)
+				_work_layer.add_child(inst)
+				sensei_work_overlay = inst
+
 	if clerk_interaction_overlay == null or not is_instance_valid(clerk_interaction_overlay):
 		var ex_clerk := find_child("ClerkInteractionOverlay", true, false) as Control
 		if ex_clerk != null:
@@ -1366,6 +1453,15 @@ func sync_schedule_clock(
 
 	if save_mgr.has_method(&"rollover_met_week_if_needed"):
 		save_mgr.call(&"rollover_met_week_if_needed", cur_week)
+	if _economy_service != null:
+		var dcm_eval: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+		var pen_res: Dictionary = _economy_service.evaluate_weekly_work_quota(clean_day, {
+			"save_manager": save_mgr,
+			"day_cycle": dcm_eval,
+			"mod_loader": mod_loader,
+		})
+		if bool(pen_res.get("penalized", false)):
+			_schedule_pending_weekly_penalty_notice()
 
 	var prev_day: int = int(save_mgr.get(&"schedule_last_day")) if &"schedule_last_day" in save_mgr else clean_day
 	var prev_tod: String = StudentScheduleServiceScript.normalize_session(str(save_mgr.get(&"schedule_last_tod"))) if &"schedule_last_tod" in save_mgr else clean_tod
@@ -1507,6 +1603,45 @@ func _schedule_unread_missed_shift_notes() -> void:
 
 func _on_ztm_transition_completed_for_notes(_scene_path: String, _spawn_id: String) -> void:
 	_show_unread_missed_shift_notes()
+	_show_pending_weekly_penalty_notice()
+
+func _schedule_pending_weekly_penalty_notice() -> void:
+	var ztm: Node = get_node_or_null("/root/ZoneTransitionManager") if is_inside_tree() else null
+	if (
+		DisplayServer.get_name() != "headless"
+		and ztm != null
+		and typeof(ztm) == TYPE_OBJECT
+		and is_instance_valid(ztm)
+		and &"is_transitioning" in ztm
+		and bool(ztm.get(&"is_transitioning"))
+		and ztm.has_signal(&"transition_completed")
+	):
+		if not ztm.is_connected(&"transition_completed", _on_ztm_transition_completed_for_notes):
+			ztm.connect(&"transition_completed", _on_ztm_transition_completed_for_notes, CONNECT_ONE_SHOT)
+		return
+	_show_pending_weekly_penalty_notice()
+
+func _show_pending_weekly_penalty_notice() -> void:
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr == null or not save_mgr.has_method(&"consume_pending_weekly_penalty_notice"):
+		return
+	var raw_notice: Variant = save_mgr.call(&"consume_pending_weekly_penalty_notice")
+	if not (raw_notice is Dictionary) or (raw_notice as Dictionary).is_empty():
+		return
+	var notice := raw_notice as Dictionary
+	var enforcer_name: String = str(notice.get("enforcer_name", "Yuuka")).strip_edges()
+	if enforcer_name.is_empty():
+		enforcer_name = "Yuuka"
+	var body_msg: String = str(notice.get("message", "")).strip_edges()
+	var msg: String = "⚠ %s: %s" % [enforcer_name, body_msg] if not body_msg.is_empty() else "⚠ %s đã lập biên bản phạt chỉ tiêu tuần." % enforcer_name
+	last_weekly_penalty_notification = msg
+	if hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+		hud.call(&"show_notification", msg, 6.5)
+	if hud != null and is_instance_valid(hud) and &"credits" in save_mgr:
+		hud.update_credits(int(save_mgr.get(&"credits")))
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if hud != null and is_instance_valid(hud) and dcm != null and &"current_ap" in dcm and &"max_ap" in dcm and hud.has_method(&"update_ap"):
+		hud.call(&"update_ap", int(dcm.get(&"current_ap")), int(dcm.get(&"max_ap")))
 
 func _show_unread_missed_shift_notes() -> void:
 	if not _is_office_zone_ctx():
@@ -1624,6 +1759,8 @@ func open_student_interaction(student_id: String, npc: Node = null) -> bool:
 	_ensure_interaction_overlay()
 	if interaction_overlay == null or not interaction_overlay.has_method(&"open_for_student"):
 		return false
+	if &"is_office_zone_override" in interaction_overlay:
+		interaction_overlay.set(&"is_office_zone_override", _is_office_zone_ctx())
 	var target_npc: Node = npc if npc != null else get_visitor_npc(student_id)
 	var ok: bool = bool(interaction_overlay.call(&"open_for_student", student_id, target_npc, sensei))
 	if ok:
@@ -2273,6 +2410,8 @@ func _on_station_activated(station_type: String, _station: Node) -> void:
 		"REST_SOFA":
 			if rest_sofa_overlay != null and rest_sofa_overlay.has_method(&"open_rest_menu"):
 				rest_sofa_overlay.call(&"open_rest_menu")
+		"SENSEI_WORK":
+			open_sensei_work_overlay()
 		"SHITTIM_CHECKIN":
 			if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_method(&"claim_daily_checkin"):
 				var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
@@ -2292,6 +2431,39 @@ func _on_station_activated(station_type: String, _station: Node) -> void:
 			if shittim_chest != null and is_instance_valid(shittim_chest) and shittim_chest.has_method(&"exit_space"):
 				shittim_chest.call(&"exit_space")
 	_sync_mouse_mode()
+
+func open_sensei_work_overlay() -> bool:
+	if _is_blocking_modal_open():
+		return false
+	_ensure_phase3c_overlays()
+	if sensei_work_overlay == null or not is_instance_valid(sensei_work_overlay) or not sensei_work_overlay.has_method(&"open_work_menu"):
+		return false
+	if sensei_work_overlay.has_signal(&"work_closed") and not sensei_work_overlay.is_connected(&"work_closed", _on_phase3c_overlay_closed):
+		sensei_work_overlay.connect(&"work_closed", _on_phase3c_overlay_closed)
+	if sensei_work_overlay.has_signal(&"shift_completed") and not sensei_work_overlay.is_connected(&"shift_completed", _on_work_shift_completed):
+		sensei_work_overlay.connect(&"shift_completed", _on_work_shift_completed)
+	sensei_work_overlay.call(&"open_work_menu")
+	_sync_mouse_mode()
+	return true
+
+func _on_work_shift_completed(result: Dictionary) -> void:
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if hud != null and is_instance_valid(hud) and save_mgr != null and &"credits" in save_mgr:
+		hud.update_credits(int(save_mgr.get(&"credits")))
+	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if hud != null and is_instance_valid(hud) and dcm != null and &"current_ap" in dcm and &"max_ap" in dcm and hud.has_method(&"update_ap"):
+		hud.call(&"update_ap", int(dcm.get(&"current_ap")), int(dcm.get(&"max_ap")))
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+	if not bool(result.get("rolled_day", false)) and hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+		hud.call(&"show_notification", "📋 %s hoàn tất: +%d Credits (+%.1fh làm việc)." % [str(result.get("title", "Làm việc")), int(result.get("credits_earned", 0)), float(result.get("hours_worked", 0.0))], 3.5)
+
+func _on_zone_quest_updated(_quest_id: String) -> void:
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if hud != null and is_instance_valid(hud) and save_mgr != null and &"credits" in save_mgr:
+		hud.update_credits(int(save_mgr.get(&"credits")))
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
 
 func _on_clerk_interacted(clerk: Node) -> void:
 	if _is_blocking_modal_open():
@@ -2368,15 +2540,22 @@ func _on_rest_sleep_next_day_requested() -> void:
 	if rest_sofa_overlay != null and is_instance_valid(rest_sofa_overlay) and rest_sofa_overlay.has_method(&"close_rest_menu"):
 		rest_sofa_overlay.call(&"close_rest_menu")
 	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var pen_week_before: int = int(save_mgr.get(&"last_weekly_penalty_week")) if (save_mgr != null and &"last_weekly_penalty_week" in save_mgr) else -1
 	if dcm != null and dcm.has_method(&"advance_day"):
 		_suppress_missed_shift_once = true
 		dcm.call(&"advance_day")
 		_suppress_missed_shift_once = false
+	var pen_week_after: int = int(save_mgr.get(&"last_weekly_penalty_week")) if (save_mgr != null and &"last_weekly_penalty_week" in save_mgr) else pen_week_before
 	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
 		audio_mgr.call(&"play_sfx", "sleep_chime")
 	if hud != null and hud.has_method(&"show_notification") and dcm != null and &"current_day" in dcm:
-		hud.call(&"show_notification", "☀ Chào buổi sáng Ngày %d! Đã hồi đầy 100%% AP." % int(dcm.get(&"current_day")), 3.5)
+		var base_sleep_msg: String = "☀ Chào buổi sáng Ngày %d! Đã hồi đầy 100%% AP." % int(dcm.get(&"current_day"))
+		if pen_week_after > pen_week_before and not last_weekly_penalty_notification.is_empty():
+			hud.call(&"show_notification", "%s\n%s" % [base_sleep_msg, last_weekly_penalty_notification], 7.0)
+		else:
+			hud.call(&"show_notification", base_sleep_msg, 3.5)
 	_sync_mouse_mode()
 
 func _on_rest_nap_requested(hours: float) -> void:
@@ -2469,17 +2648,23 @@ func _on_day_advanced(new_day: int, fatigue_penalty: bool) -> void:
 		return
 	if save_mgr != null and save_mgr.has_method(&"clear_invited_office_students"):
 		save_mgr.call(&"clear_invited_office_students")
+	var pen_week_before: int = int(save_mgr.get(&"last_weekly_penalty_week")) if (save_mgr != null and &"last_weekly_penalty_week" in save_mgr) else -1
 	var dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 	var cur_tod: String = str(dcm.call(&"get_time_of_day")) if (dcm != null and dcm.has_method(&"get_time_of_day")) else "MORNING"
 	var suppress_missed: bool = fatigue_penalty or _suppress_missed_shift_once
 	sync_schedule_clock(new_day, cur_tod, suppress_missed, true)
+	var pen_week_after: int = int(save_mgr.get(&"last_weekly_penalty_week")) if (save_mgr != null and &"last_weekly_penalty_week" in save_mgr) else pen_week_before
 	_refresh_daily_pickups()
 	_sync_lighting_and_clock(false)
 	if phone_os != null and is_instance_valid(phone_os):
 		phone_os.refresh_live_panels()
 	if fatigue_penalty:
 		if hud != null and hud.has_method(&"show_notification"):
-			hud.call(&"show_notification", "⚠ Giới nghiêm 03:00 AM! Arona đã ép Sensei đi ngủ — dậy lúc 10:30 AM (70%% AP)", 5.0)
+			var curfew_msg: String = "⚠ Giới nghiêm 03:00 AM! Arona đã ép Sensei đi ngủ — dậy lúc 10:30 AM (70%% AP)"
+			if pen_week_after > pen_week_before and not last_weekly_penalty_notification.is_empty():
+				hud.call(&"show_notification", "%s\n%s" % [curfew_msg, last_weekly_penalty_notification], 7.5)
+			else:
+				hud.call(&"show_notification", curfew_msg, 5.0)
 		var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 		if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
 			audio_mgr.call(&"play_sfx", "curfew_alert")
@@ -2506,6 +2691,7 @@ func _on_save_game_loaded(_slot: int) -> void:
 		var ltod: String = str(load_dcm.call(&"get_time_of_day")) if load_dcm.has_method(&"get_time_of_day") else "MORNING"
 		sync_schedule_clock(lday, ltod, false, false)
 	refresh_office_visitors()
+	_schedule_pending_weekly_penalty_notice()
 	_refresh_daily_pickups()
 
 func _connect_signals() -> void:
@@ -2570,7 +2756,7 @@ func _connect_signals() -> void:
 			_connected_portals.append(dp)
 		for ch in cur.get_children():
 			disc_stack.append(ch)
-	for st in [shop_station, crafting_station, rest_sofa_station, bus_stop_station, abydos_taskboard_station]:
+	for st in [shop_station, crafting_station, rest_sofa_station, work_desk_station, bus_stop_station, abydos_taskboard_station]:
 		if st != null and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
 			if not st.is_connected(&"station_activated", _on_station_activated):
 				st.connect(&"station_activated", _on_station_activated)
@@ -2594,6 +2780,8 @@ func _connect_signals() -> void:
 			clerk_interaction_overlay.connect(&"shop_requested", _on_clerk_shop_requested)
 		if clerk_interaction_overlay.has_signal(&"farewell_started") and not clerk_interaction_overlay.is_connected(&"farewell_started", _on_clerk_farewell_started):
 			clerk_interaction_overlay.connect(&"farewell_started", _on_clerk_farewell_started)
+		if clerk_interaction_overlay.has_signal(&"zone_quest_updated") and not clerk_interaction_overlay.is_connected(&"zone_quest_updated", _on_zone_quest_updated):
+			clerk_interaction_overlay.connect(&"zone_quest_updated", _on_zone_quest_updated)
 	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay):
 		if supply_shop_overlay.has_signal(&"shop_closed") and not supply_shop_overlay.is_connected(&"shop_closed", _on_phase3c_overlay_closed):
 			supply_shop_overlay.connect(&"shop_closed", _on_phase3c_overlay_closed)
@@ -2618,6 +2806,11 @@ func _connect_signals() -> void:
 			rest_sofa_overlay.connect(&"sleep_next_day_requested", _on_rest_sleep_next_day_requested)
 		if rest_sofa_overlay.has_signal(&"nap_requested") and not rest_sofa_overlay.is_connected(&"nap_requested", _on_rest_nap_requested):
 			rest_sofa_overlay.connect(&"nap_requested", _on_rest_nap_requested)
+	if sensei_work_overlay != null and is_instance_valid(sensei_work_overlay):
+		if sensei_work_overlay.has_signal(&"work_closed") and not sensei_work_overlay.is_connected(&"work_closed", _on_phase3c_overlay_closed):
+			sensei_work_overlay.connect(&"work_closed", _on_phase3c_overlay_closed)
+		if sensei_work_overlay.has_signal(&"shift_completed") and not sensei_work_overlay.is_connected(&"shift_completed", _on_work_shift_completed):
+			sensei_work_overlay.connect(&"shift_completed", _on_work_shift_completed)
 	if office_build_overlay != null and is_instance_valid(office_build_overlay):
 		if office_build_overlay.has_signal(&"furniture_selected") and not office_build_overlay.is_connected(&"furniture_selected", _on_build_furniture_selected):
 			office_build_overlay.connect(&"furniture_selected", _on_build_furniture_selected)
@@ -2663,6 +2856,8 @@ func _connect_signals() -> void:
 			interaction_overlay.connect(&"closeup_mode_changed", _on_overlay_closeup_mode_changed)
 		if interaction_overlay.has_signal(&"farewell_started") and not interaction_overlay.is_connected(&"farewell_started", _on_overlay_farewell_started):
 			interaction_overlay.connect(&"farewell_started", _on_overlay_farewell_started)
+		if interaction_overlay.has_signal(&"zone_quest_updated") and not interaction_overlay.is_connected(&"zone_quest_updated", _on_zone_quest_updated):
+			interaction_overlay.connect(&"zone_quest_updated", _on_zone_quest_updated)
 	if student_roster != null and is_instance_valid(student_roster):
 		if student_roster.has_signal(&"roster_opened") and not student_roster.is_connected(&"roster_opened", _on_roster_state_changed):
 			student_roster.connect(&"roster_opened", _on_roster_state_changed)
@@ -2753,7 +2948,7 @@ func _disconnect_signals() -> void:
 		if dp_node != null and typeof(dp_node) == TYPE_OBJECT and is_instance_valid(dp_node) and dp_node is DoorPortal:
 			(dp_node as DoorPortal).hub_controller = null
 	_connected_portals.clear()
-	for st in [shop_station, crafting_station, rest_sofa_station, bus_stop_station, abydos_taskboard_station]:
+	for st in [shop_station, crafting_station, rest_sofa_station, work_desk_station, bus_stop_station, abydos_taskboard_station]:
 		if st != null and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
 			if st.is_connected(&"station_activated", _on_station_activated):
 				st.disconnect(&"station_activated", _on_station_activated)
@@ -2775,6 +2970,8 @@ func _disconnect_signals() -> void:
 			clerk_interaction_overlay.disconnect(&"shop_requested", _on_clerk_shop_requested)
 		if clerk_interaction_overlay.has_signal(&"farewell_started") and clerk_interaction_overlay.is_connected(&"farewell_started", _on_clerk_farewell_started):
 			clerk_interaction_overlay.disconnect(&"farewell_started", _on_clerk_farewell_started)
+		if clerk_interaction_overlay.has_signal(&"zone_quest_updated") and clerk_interaction_overlay.is_connected(&"zone_quest_updated", _on_zone_quest_updated):
+			clerk_interaction_overlay.disconnect(&"zone_quest_updated", _on_zone_quest_updated)
 	if supply_shop_overlay != null and is_instance_valid(supply_shop_overlay):
 		if supply_shop_overlay.has_signal(&"shop_closed") and supply_shop_overlay.is_connected(&"shop_closed", _on_phase3c_overlay_closed):
 			supply_shop_overlay.disconnect(&"shop_closed", _on_phase3c_overlay_closed)
@@ -2799,6 +2996,11 @@ func _disconnect_signals() -> void:
 			rest_sofa_overlay.disconnect(&"sleep_next_day_requested", _on_rest_sleep_next_day_requested)
 		if rest_sofa_overlay.has_signal(&"nap_requested") and rest_sofa_overlay.is_connected(&"nap_requested", _on_rest_nap_requested):
 			rest_sofa_overlay.disconnect(&"nap_requested", _on_rest_nap_requested)
+	if sensei_work_overlay != null and is_instance_valid(sensei_work_overlay):
+		if sensei_work_overlay.has_signal(&"work_closed") and sensei_work_overlay.is_connected(&"work_closed", _on_phase3c_overlay_closed):
+			sensei_work_overlay.disconnect(&"work_closed", _on_phase3c_overlay_closed)
+		if sensei_work_overlay.has_signal(&"shift_completed") and sensei_work_overlay.is_connected(&"shift_completed", _on_work_shift_completed):
+			sensei_work_overlay.disconnect(&"shift_completed", _on_work_shift_completed)
 	if office_build_overlay != null and is_instance_valid(office_build_overlay):
 		if office_build_overlay.has_signal(&"furniture_selected") and office_build_overlay.is_connected(&"furniture_selected", _on_build_furniture_selected):
 			office_build_overlay.disconnect(&"furniture_selected", _on_build_furniture_selected)
@@ -2844,6 +3046,8 @@ func _disconnect_signals() -> void:
 			interaction_overlay.disconnect(&"closeup_mode_changed", _on_overlay_closeup_mode_changed)
 		if interaction_overlay.has_signal(&"farewell_started") and interaction_overlay.is_connected(&"farewell_started", _on_overlay_farewell_started):
 			interaction_overlay.disconnect(&"farewell_started", _on_overlay_farewell_started)
+		if interaction_overlay.has_signal(&"zone_quest_updated") and interaction_overlay.is_connected(&"zone_quest_updated", _on_zone_quest_updated):
+			interaction_overlay.disconnect(&"zone_quest_updated", _on_zone_quest_updated)
 	if student_roster != null and is_instance_valid(student_roster):
 		if student_roster.has_signal(&"roster_opened") and student_roster.is_connected(&"roster_opened", _on_roster_state_changed):
 			student_roster.disconnect(&"roster_opened", _on_roster_state_changed)

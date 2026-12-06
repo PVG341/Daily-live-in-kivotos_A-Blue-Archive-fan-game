@@ -1525,6 +1525,15 @@ func _finish_run(victory: bool) -> void:
 				save_mgr.call(&"consume_dining_buffs")
 				run_dining_buff_consumed = true
 		if victory:
+			var econ_svc: Variant = preload("res://scripts/hub/EconomyComfortService.gd").new()
+			var quest_svc: Variant = preload("res://scripts/hub/ZoneQuestService.gd").new()
+			var c_bus: Node = get_node_or_null("/root/EventBus") if is_inside_tree() else null
+			var c_ml: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+			var mission_id_clear: String = str(active_run_config.get("mission_id", "schale_patrol_normal"))
+			quest_svc.call(&"record_event", "CLEAR_DUNGEON", mission_id_clear, 1, {
+				"save_manager": save_mgr,
+				"mod_loader": c_ml,
+			})
 			var participant_ids: Array[String] = []
 			for u in squad_units:
 				if u != null and is_instance_valid(u) and u.unit_data != null and not u.unit_data.id.is_empty():
@@ -1533,23 +1542,18 @@ func _finish_run(victory: bool) -> void:
 			for sp in special_students:
 				if sp != null and not sp.id.is_empty() and not participant_ids.has(sp.id):
 					participant_ids.append(sp.id)
-			var btracker := BondProgressTrackerScript.new()
-			btracker.event_bus = get_node_or_null("/root/EventBus") if is_inside_tree() else null
 			for sid in participant_ids:
-				if save_mgr.has_method(&"hydrate_bond_tracker"):
-					save_mgr.call(&"hydrate_bond_tracker", btracker, sid)
-				var prev_lvl: int = btracker.get_bond_level(sid)
-				btracker.add_bond_exp(sid, 15)
-				var new_lvl: int = btracker.get_bond_level(sid)
-				var new_exp: int = btracker.get_bond_exp(sid)
-				if save_mgr.has_method(&"sync_from_bond_tracker"):
-					save_mgr.call(&"sync_from_bond_tracker", btracker, sid)
+				var bres: Dictionary = econ_svc.call(&"award_bond_exp", sid, 15, "COMBAT_CLEAR", {
+					"save_manager": save_mgr,
+					"event_bus": c_bus,
+					"is_office_zone": false,
+				}) as Dictionary
 				run_bond_awards[sid] = {
-					"exp_awarded": 15,
-					"prev_level": prev_lvl,
-					"new_level": new_lvl,
-					"new_exp": new_exp,
-					"locked_by_gate": btracker.is_bond_gate_locked(sid),
+					"exp_awarded": int(bres.get("awarded_exp", 0)) if not bool(bres.get("locked_by_gate", false)) else 15,
+					"prev_level": int(bres.get("before_level", 1)),
+					"new_level": int(bres.get("new_level", 1)),
+					"new_exp": int(bres.get("new_exp", 0)),
+					"locked_by_gate": bool(bres.get("locked_by_gate", false)),
 				}
 		var summary := {
 			"mission_id": str(active_run_config.get("mission_id", "schale_patrol_normal")),

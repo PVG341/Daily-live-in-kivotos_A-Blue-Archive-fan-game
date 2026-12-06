@@ -71,6 +71,14 @@ var daily_invites_used: int = 0
 var daily_invites_day: int = 1
 var missed_shift_notes: Array[Dictionary] = []
 
+# Phase 5 Sub-project 3: Economy, Comfort Weekly Quota & Zone Quests state
+var weekly_work_hours: float = 0.0
+var weekly_work_week: int = 0
+var last_weekly_penalty_week: int = -1
+var pending_weekly_penalty_notice: Dictionary = {}
+var active_zone_quests: Dictionary = {}
+var completed_zone_quests: Dictionary = {}
+
 func _init() -> void:
 	save_dir = get_save_root_dir()
 
@@ -750,6 +758,13 @@ func json_to_state(json_str: String) -> Dictionary:
 		return json.data
 	return {}
 
+func consume_pending_weekly_penalty_notice() -> Dictionary:
+	if pending_weekly_penalty_notice.is_empty():
+		return {}
+	var snap: Dictionary = pending_weekly_penalty_notice.duplicate(true)
+	pending_weekly_penalty_notice.clear()
+	return snap
+
 func serialize_game_state() -> Dictionary:
 	var dcm = _get_day_cycle_manager()
 	var day_val: int = dcm.current_day if dcm else current_day
@@ -806,6 +821,12 @@ func serialize_game_state() -> Dictionary:
 		"daily_invites_used": daily_invites_used,
 		"daily_invites_day": daily_invites_day,
 		"missed_shift_notes": _dup_dict_array(missed_shift_notes),
+		"weekly_work_hours": weekly_work_hours,
+		"weekly_work_week": weekly_work_week,
+		"last_weekly_penalty_week": last_weekly_penalty_week,
+		"pending_weekly_penalty_notice": pending_weekly_penalty_notice.duplicate(true),
+		"active_zone_quests": active_zone_quests.duplicate(true),
+		"completed_zone_quests": completed_zone_quests.duplicate(true),
 	}
 	return state
 
@@ -1023,6 +1044,49 @@ func deserialize_game_state(data: Dictionary) -> bool:
 					})
 		while missed_shift_notes.size() > 5:
 			missed_shift_notes.remove_at(0)
+
+	weekly_work_hours = maxf(0.0, float(state_data.get("weekly_work_hours", 0.0)))
+	if state_data.has("weekly_work_week"):
+		weekly_work_week = maxi(0, int(state_data["weekly_work_week"]))
+	else:
+		weekly_work_week = fallback_week
+	if state_data.has("last_weekly_penalty_week"):
+		last_weekly_penalty_week = int(state_data["last_weekly_penalty_week"])
+	else:
+		# Legacy saves missing weekly_work_week must never suffer retroactive weekly penalties
+		last_weekly_penalty_week = weekly_work_week - 1
+	if state_data.has("pending_weekly_penalty_notice") and state_data["pending_weekly_penalty_notice"] is Dictionary:
+		pending_weekly_penalty_notice = (state_data["pending_weekly_penalty_notice"] as Dictionary).duplicate(true)
+	else:
+		pending_weekly_penalty_notice = {}
+
+	active_zone_quests.clear()
+	if state_data.has("active_zone_quests") and state_data["active_zone_quests"] is Dictionary:
+		var aq_in := state_data["active_zone_quests"] as Dictionary
+		for raw_qid in aq_in.keys():
+			var qid: String = str(raw_qid).strip_edges()
+			var qv: Variant = aq_in[raw_qid]
+			if not qid.is_empty() and qv is Dictionary:
+				var qd := qv as Dictionary
+				active_zone_quests[qid] = {
+					"progress": maxi(0, int(qd.get("progress", 0))),
+					"accepted_day": maxi(1, int(qd.get("accepted_day", maxi(1, current_day)))),
+					"accepted_week": maxi(0, int(qd.get("accepted_week", fallback_week))),
+				}
+
+	completed_zone_quests.clear()
+	if state_data.has("completed_zone_quests") and state_data["completed_zone_quests"] is Dictionary:
+		var cq_in := state_data["completed_zone_quests"] as Dictionary
+		for raw_cqid in cq_in.keys():
+			var cqid: String = str(raw_cqid).strip_edges()
+			var cqv: Variant = cq_in[raw_cqid]
+			if not cqid.is_empty() and cqv is Dictionary:
+				var cqd := cqv as Dictionary
+				completed_zone_quests[cqid] = {
+					"day": maxi(1, int(cqd.get("day", maxi(1, current_day)))),
+					"week": maxi(0, int(cqd.get("week", fallback_week))),
+					"count": maxi(1, int(cqd.get("count", 1))),
+				}
 
 	is_deserializing = true
 	var dcm_bus: Node = dcm._get_event_bus() if dcm != null and dcm.has_method("_get_event_bus") else null
@@ -1267,6 +1331,12 @@ func reset_to_new_game() -> void:
 	daily_invites_used = 0
 	daily_invites_day = 1
 	missed_shift_notes.clear()
+	weekly_work_hours = 0.0
+	weekly_work_week = 0
+	last_weekly_penalty_week = -1
+	pending_weekly_penalty_notice.clear()
+	active_zone_quests.clear()
+	completed_zone_quests.clear()
 	current_slot = 1
 
 	for student_id in students:

@@ -9,6 +9,8 @@ const StudentScheduleServiceScript := preload("res://scripts/hub/StudentSchedule
 const BondProgressTrackerScript := preload("res://scripts/intimacy/BondProgressTracker.gd")
 const MissionBtnPrefab := preload("res://scenes/ui/components/mission_card_button.tscn")
 const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
+const EconomyComfortServiceScript := preload("res://scripts/hub/EconomyComfortService.gd")
+const ZoneQuestServiceScript := preload("res://scripts/hub/ZoneQuestService.gd")
 const ItemRowPrefab := preload("res://scenes/ui/components/item_action_row.tscn")
 const IconGiftTex := preload("res://assets/ui/icons/icon_gift.svg")
 const IconCraftTex := preload("res://assets/ui/icons/icon_craft.svg")
@@ -60,6 +62,8 @@ var _static_buttons_wired: bool = false
 var _ui_styles: Dictionary = {}
 var _catalog := StudentCatalogServiceScript.new()
 var _schedule_service := StudentScheduleServiceScript.new()
+var _economy_service := EconomyComfortServiceScript.new()
+var _zone_quest_service := ZoneQuestServiceScript.new()
 var _contacts_banner_lbl: Label = null
 var _today_schedule_lbl: Label = null
 var _daily_invites_lbl: Label = null
@@ -361,6 +365,101 @@ func _refresh_missions_panel(dcm: Node, save_mgr: Node, mod_loader: Node) -> voi
 
 	_sync_roster_checkboxes(find_child("StrikersRow", true, false) as Container, _sortie_service.get_available_strikers(mod_loader), _selected_strikers, true)
 	_sync_roster_checkboxes(find_child("SpecialsRow", true, false) as Container, _sortie_service.get_available_specials(mod_loader), _selected_specials, false)
+	_refresh_zone_quests_box(dcm, save_mgr, mod_loader)
+
+func abandon_zone_quest(
+	quest_id: String,
+	day_cycle_override: Node = null,
+	save_mgr_override: Node = null,
+	mod_loader_override: Node = null
+) -> Dictionary:
+	var save_mgr: Node = save_mgr_override if save_mgr_override != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
+	var dcm: Node = day_cycle_override if day_cycle_override != null else (get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null)
+	var ml: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
+	var res: Dictionary = _zone_quest_service.abandon_quest(quest_id, {
+		"save_manager": save_mgr,
+		"day_cycle": dcm,
+		"mod_loader": ml,
+	})
+	if bool(res.get("ok", false)):
+		set_mission_status("Đã hủy nhiệm vụ (vật phẩm trong kho được giữ nguyên).", false)
+	else:
+		set_mission_status("Không thể hủy nhiệm vụ.", true)
+	refresh_live_panels(dcm, save_mgr, ml)
+	return res
+
+func _refresh_zone_quests_box(dcm: Node, save_mgr: Node, mod_loader: Node) -> void:
+	var qbox := find_child("ZoneQuestsBox", true, false) as VBoxContainer
+	if qbox == null:
+		return
+	_clear_box(qbox)
+	var ctx: Dictionary = {
+		"save_manager": save_mgr,
+		"day_cycle": dcm,
+		"mod_loader": mod_loader,
+	}
+	var active_qs: Array[Dictionary] = _zone_quest_service.get_active_quests_summary(ctx)
+	if active_qs.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.name = "ZoneQuestsEmptyLabel"
+		empty_lbl.custom_minimum_size = Vector2(200, 0)
+		empty_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.text = "Chưa nhận nhiệm vụ Khu vực nào. Hãy trò chuyện với Sora, Master Shiba hoặc Ayane!"
+		empty_lbl.modulate = Color(0.28, 0.40, 0.54)
+		qbox.add_child(empty_lbl)
+		return
+
+	for aq in active_qs:
+		var qid: String = str(aq.get("quest_id", ""))
+		var title: String = str(aq.get("title", qid))
+		var prog: int = int(aq.get("progress", 0))
+		var req: int = int(aq.get("target_count", 1))
+		var ready: bool = bool(aq.get("ready", false))
+		var giver_id: String = str(aq.get("giver_npc_id", ""))
+		var giver_name: String = ZoneQuestServiceScript.get_npc_display_name(giver_id, _catalog, mod_loader)
+		var rw: Dictionary = aq.get("rewards", {}) as Dictionary
+		var cr_r: int = int(rw.get("credits", 0))
+		var item_parts: PackedStringArray = []
+		if cr_r > 0:
+			item_parts.append("%d Cr" % cr_r)
+		var ritems_var: Variant = rw.get("items", {})
+		if ritems_var is Dictionary:
+			for riid in (ritems_var as Dictionary).keys():
+				item_parts.append("%s x%d" % [str(riid), int((ritems_var as Dictionary)[riid])])
+		var bexp: int = int(rw.get("bond_exp", 0))
+		if bexp > 0:
+			item_parts.append("+%d Bond" % bexp)
+
+		var card := PanelContainer.new()
+		card.name = "ZoneQuestCard_%s" % qid
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var hrow := HBoxContainer.new()
+		hrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hrow.add_theme_constant_override(&"separation", 8)
+		card.add_child(hrow)
+
+		var info_lbl := Label.new()
+		info_lbl.name = "ZoneQuestInfo_%s" % qid
+		info_lbl.custom_minimum_size = Vector2(200, 0)
+		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var state_tag: String = "✓ Sẵn sàng trả" if ready else "Tiến độ: %d/%d" % [prog, req]
+		info_lbl.text = "%s [%s] — %s\nTrả cho: %s  •  Thưởng: %s" % [title, state_tag, str(aq.get("repeatable", "DAILY")), giver_name, ", ".join(item_parts)]
+		info_lbl.tooltip_text = info_lbl.text
+		if ready:
+			info_lbl.modulate = Color(0.08, 0.50, 0.24)
+		hrow.add_child(info_lbl)
+
+		var abandon_btn := Button.new()
+		abandon_btn.name = "AbandonZoneQuestBtn_%s" % qid
+		abandon_btn.custom_minimum_size = Vector2(82, 34)
+		abandon_btn.text = "Hủy"
+		var cap_qid: String = qid
+		abandon_btn.pressed.connect(func() -> void: abandon_zone_quest(cap_qid), CONNECT_DEFERRED)
+		hrow.add_child(abandon_btn)
+
+		qbox.add_child(card)
 
 func _sync_roster_checkboxes(container: Container, candidates: Array[Dictionary], selected_list: Array[String], is_striker: bool) -> void:
 	if container == null:
@@ -636,19 +735,14 @@ func send_momotalk_reply(
 	var base_exp: int = int(chosen_reply.get("bond_exp", 15))
 	var gated: bool = false
 	if is_first and base_exp > 0 and save_mgr != null:
-		var tracker := BondProgressTrackerScript.new()
-		tracker.event_bus = get_node_or_null("/root/EventBus") if is_inside_tree() else null
-		if save_mgr.has_method(&"hydrate_bond_tracker"):
-			save_mgr.call(&"hydrate_bond_tracker", tracker, student_id)
-		else:
-			tracker.seed_student_bond(student_id, 1, 0)
-		if tracker.is_bond_gate_locked(student_id):
-			gated = true
-		else:
-			tracker.add_bond_exp(student_id, base_exp)
-			exp_gain = base_exp
-			if save_mgr.has_method(&"sync_from_bond_tracker"):
-				save_mgr.call(&"sync_from_bond_tracker", tracker, student_id)
+		var bus: Node = get_node_or_null("/root/EventBus") if is_inside_tree() else null
+		var b_res: Dictionary = _economy_service.award_bond_exp(student_id, base_exp, "HUB_MOMOTALK", {
+			"save_manager": save_mgr,
+			"event_bus": bus,
+			"is_office_zone": true,
+		})
+		gated = bool(b_res.get("locked_by_gate", false))
+		exp_gain = 0 if gated else int(b_res.get("awarded_exp", base_exp))
 
 	if _momo_status_lbl != null:
 		if not is_first:

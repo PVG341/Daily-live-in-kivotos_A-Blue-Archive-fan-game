@@ -186,6 +186,8 @@ func _run_tests() -> void:
 	check(bool(overlay.get(&"is_open")) == false, "_handle_escape() must close StudentInteractionOverlay")
 
 	# 3. Talk submenu (+10 once/session) and Favorite Gift (1.5x + special dialogue)
+	# Reset Comfort to baseline (500 -> 1.0x multiplier) before verifying base Bond EXP awards
+	save_mgr.set(&"office_comfort_score", 500)
 	hoshino_npc.call(&"interact")
 	overlay.call(&"open_talk_submenu")
 	overlay.call(&"perform_talk")
