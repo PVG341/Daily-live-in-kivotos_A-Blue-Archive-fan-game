@@ -34,7 +34,7 @@ var _full_name_lbl: Label = null
 var _meta_lbl: Label = null
 var _combat_stats_lbl: Label = null
 var _ex_skill_lbl: Label = null
-var _skin_buttons_box: HBoxContainer = null
+var _skin_buttons_box: Container = null
 var _bond_status_lbl: Label = null
 var _bond_bar: ProgressBar = null
 var _fav_pref_lbl: Label = null
@@ -147,6 +147,7 @@ func refresh_roster(office_ids: Array = []) -> void:
 
 	_rebuild_student_list(ids, save_mgr, ml)
 	_refresh_detail_panel(save_mgr, ml)
+	_queue_roster_card_bounds()
 
 func _rebuild_student_list(ids: Array[String], save_mgr: Node, ml: Node) -> void:
 	_clear_container(_roster_list_box)
@@ -191,6 +192,7 @@ func _refresh_detail_panel(save_mgr: Node, ml: Node) -> void:
 
 	if _full_name_lbl != null:
 		_full_name_lbl.text = str(prof.get("full_name", selected_student_id))
+		_full_name_lbl.tooltip_text = _full_name_lbl.text
 	if _meta_lbl != null:
 		var pres_text: String = "  |  ✓ Đang có mặt tại Văn phòng" if active_office_student_ids.has(selected_student_id) else "  |  Ngoài khu vực"
 		_meta_lbl.text = "%s  •  %s (%s)  •  Vũ khí: %s%s" % [
@@ -200,6 +202,7 @@ func _refresh_detail_panel(save_mgr: Node, ml: Node) -> void:
 			str(prof.get("weapon_class", "AR")),
 			pres_text,
 		]
+		_meta_lbl.tooltip_text = _meta_lbl.text
 
 	var stats: Dictionary = _catalog.get_student_combat_stats(selected_student_id, ml)
 	if _combat_stats_lbl != null:
@@ -220,6 +223,7 @@ func _refresh_detail_panel(save_mgr: Node, ml: Node) -> void:
 	if _bond_status_lbl != null:
 		var lock_txt: String = "  [⚠ Tạm khóa Gate Lv.%d]" % cur_lvl if is_locked else ""
 		_bond_status_lbl.text = "★ BOND LV.%d (%d / %d EXP)%s" % [cur_lvl, cur_exp, needed_exp, lock_txt]
+		_bond_status_lbl.tooltip_text = _bond_status_lbl.text
 	if _bond_bar != null:
 		_bond_bar.max_value = float(maxi(1, needed_exp))
 		_bond_bar.value = float(mini(cur_exp, needed_exp))
@@ -242,9 +246,11 @@ func _refresh_detail_panel(save_mgr: Node, ml: Node) -> void:
 			var sid_key: String = str(sdef.get("id", "default"))
 			var sbtn := Button.new()
 			sbtn.name = "RosterSkinBtn_%s" % sid_key
+			sbtn.custom_minimum_size = Vector2(0, 34)
 			sbtn.icon = IconSkinTex
 			sbtn.expand_icon = true
 			sbtn.text = "%s %s" % ["✓" if sid_key == active_skin else "Mặc:", str(sdef.get("label", sid_key))]
+			sbtn.tooltip_text = sbtn.text
 			sbtn.disabled = (sid_key == active_skin)
 			if sid_key == active_skin:
 				sbtn.theme_type_variation = &"SchaleAccentButton"
@@ -279,12 +285,12 @@ func _refresh_detail_panel(save_mgr: Node, ml: Node) -> void:
 
 func _on_momotalk_pressed() -> void:
 	var sid: String = selected_student_id
-	close_roster()
 	momotalk_requested.emit(sid)
+	close_roster()
 
 func _on_back_to_terminal_pressed() -> void:
-	close_roster()
 	terminal_return_requested.emit()
+	close_roster()
 
 func _hydrate_tracker(save_mgr: Node, student_id: String) -> void:
 	_bond_tracker.event_bus = _get_event_bus()
@@ -306,7 +312,7 @@ func _build_ui() -> void:
 		_meta_lbl = find_child("StudentMetaLabel", true, false) as Label
 		_combat_stats_lbl = find_child("CombatStatsLabel", true, false) as Label
 		_ex_skill_lbl = find_child("ExSkillLabel", true, false) as Label
-		_skin_buttons_box = find_child("SkinButtonsBox", true, false) as HBoxContainer
+		_skin_buttons_box = find_child("SkinButtonsBox", true, false) as Container
 		_bond_status_lbl = find_child("BondStatusLabel", true, false) as Label
 		_bond_bar = find_child("BondProgressBar", true, false) as ProgressBar
 		_fav_pref_lbl = find_child("FavPreferencesLabel", true, false) as Label
@@ -321,7 +327,7 @@ func _build_ui() -> void:
 	_meta_lbl = Label.new()
 	_combat_stats_lbl = Label.new()
 	_ex_skill_lbl = Label.new()
-	_skin_buttons_box = HBoxContainer.new()
+	_skin_buttons_box = HFlowContainer.new()
 	_bond_status_lbl = Label.new()
 	_bond_bar = ProgressBar.new()
 	_fav_pref_lbl = Label.new()
@@ -344,6 +350,19 @@ func _wire_buttons() -> void:
 		_close_btn.pressed.connect(close_roster)
 	if _momo_btn != null and not _momo_btn.pressed.is_connected(_on_momotalk_pressed):
 		_momo_btn.pressed.connect(_on_momotalk_pressed)
+
+func _queue_roster_card_bounds() -> void:
+	_enforce_roster_card_bounds()
+	if is_inside_tree():
+		call_deferred(&"_enforce_roster_card_bounds")
+
+func _enforce_roster_card_bounds() -> void:
+	var card := find_child("RosterCard", true, false) as Control
+	if card == null:
+		return
+	card.clip_contents = true
+	card.custom_minimum_size = Vector2(980.0, 620.0)
+	card.size = Vector2(980.0, 620.0)
 
 func _clear_container(box: Container) -> void:
 	if box == null:

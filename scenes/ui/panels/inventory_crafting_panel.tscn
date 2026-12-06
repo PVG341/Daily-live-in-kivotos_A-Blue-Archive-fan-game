@@ -4,7 +4,9 @@
 [ext_resource type="Texture2D" path="res://assets/ui/icons/icon_craft.svg" id="2_craft"]
 
 [node name="InventoryPanel" type="PanelContainer"]
+clip_contents = true
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 theme = ExtResource("1_theme")
 
@@ -24,6 +26,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
 [node name="InventorySummaryLabel" type="Label" parent="InventoryColumns/InventoryScroll/InventoryRoot"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.055, 0.36, 0.72, 1)
 theme_override_font_size = 15
@@ -35,11 +38,13 @@ layout_mode = 2
 theme_override_constants/separation = 6
 
 [node name="InventoryItemsLabel" type="Label" parent="InventoryColumns/InventoryScroll/InventoryRoot"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 text = "Kho vật phẩm:"
 autowrap_mode = 3
 
 [node name="CraftingPanel" type="PanelContainer" parent="InventoryColumns"]
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -70,6 +75,7 @@ clip_text = true
 text_overrun_behavior = 3
 
 [node name="GiftCraftingStatusLabel" type="Label" parent="InventoryColumns/CraftingPanel/CraftingVBox"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.18, 0.34, 0.52, 1)
 theme_override_font_size = 13

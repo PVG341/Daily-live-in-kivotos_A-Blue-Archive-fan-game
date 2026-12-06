@@ -79,7 +79,7 @@ func _ready() -> void:
 	_build_map_ui()
 	_update_tab_panels()
 	refresh_live_panels()
-	_enforce_phone_frame_bounds()
+	_queue_phone_frame_bounds()
 
 func toggle() -> bool:
 	is_open = not is_open
@@ -88,7 +88,7 @@ func toggle() -> bool:
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_live_panels()
-		_enforce_phone_frame_bounds()
+		_queue_phone_frame_bounds()
 	else:
 		_pending_curfew_confirm_key = ""
 	phone_toggled.emit(is_open)
@@ -101,6 +101,7 @@ func open_tab(tab_name: String) -> void:
 		toggle()
 	else:
 		refresh_live_panels()
+		_queue_phone_frame_bounds()
 
 func switch_tab(tab_name: String) -> bool:
 	if not VALID_TABS.has(tab_name):
@@ -109,6 +110,7 @@ func switch_tab(tab_name: String) -> bool:
 	_update_tab_panels()
 	_sync_tab_bar_selection()
 	refresh_live_panels()
+	_queue_phone_frame_bounds()
 	tab_switched.emit(tab_name)
 	return true
 
@@ -144,6 +146,7 @@ func refresh_live_panels(day_cycle_override: Node = null, save_mgr_override: Nod
 	_refresh_contacts_panel(save_mgr, mod_loader)
 	_refresh_map_panel(dcm, mod_loader)
 	refresh_bgm_panel()
+	_queue_phone_frame_bounds()
 
 func _wire_static_tablet_buttons() -> void:
 	if _static_buttons_wired:
@@ -674,9 +677,9 @@ func request_invite_student(student_id: String) -> void:
 	invite_office_requested.emit(student_id)
 
 func _on_open_roster_pressed() -> void:
+	student_info_requested.emit("")
 	if is_open:
 		toggle()
-	student_info_requested.emit("")
 
 func _on_open_shittim_pressed() -> void:
 	if is_open:
@@ -685,9 +688,9 @@ func _on_open_shittim_pressed() -> void:
 
 func _on_view_profile_pressed() -> void:
 	var target_sid: String = _selected_chat_student_id
+	student_info_requested.emit(target_sid)
 	if is_open:
 		toggle()
-	student_info_requested.emit(target_sid)
 
 func _on_invite_office_pressed() -> void:
 	request_invite_student(_selected_chat_student_id)
@@ -1280,6 +1283,11 @@ func _update_tab_panels() -> void:
 		if panel != null:
 			panel.visible = (tab_key == active_tab)
 	_enforce_phone_frame_bounds()
+
+func _queue_phone_frame_bounds() -> void:
+	_enforce_phone_frame_bounds()
+	if is_inside_tree():
+		call_deferred(&"_enforce_phone_frame_bounds")
 
 func _enforce_phone_frame_bounds() -> void:
 	var phone_frame := find_child("PhoneFrame", true, false) as Control

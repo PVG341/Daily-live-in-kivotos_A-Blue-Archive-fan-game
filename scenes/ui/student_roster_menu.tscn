@@ -43,6 +43,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="RosterCard" type="PanelContainer" parent="CenterContainer"]
+clip_contents = true
 custom_minimum_size = Vector2(980, 620)
 layout_mode = 2
 
@@ -73,6 +74,8 @@ size_flags_horizontal = 3
 theme_type_variation = &"SchaleTitleLabel"
 theme_override_font_size = 22
 text = "HỒ SƠ & DANH SÁCH HỌC SINH SCHALE [U]"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="BackToTerminalButton" type="Button" parent="CenterContainer/RosterCard/RootVBox/HeaderRow"]
 custom_minimum_size = Vector2(185, 38)
@@ -120,6 +123,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
 [node name="DetailPanel" type="PanelContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox"]
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -143,16 +147,21 @@ layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="StudentFullNameLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/ProfileHeaderRow/NameBlock"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_type_variation = &"SchaleTitleLabel"
 theme_override_font_size = 24
 text = "Học sinh"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="StudentMetaLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/ProfileHeaderRow/NameBlock"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.24, 0.36, 0.50, 1)
 theme_override_font_size = 14
 text = "Club • Role • Weapon"
+autowrap_mode = 3
 
 [node name="OpenMomoTalkButton" type="Button" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/ProfileHeaderRow"]
 custom_minimum_size = Vector2(180, 42)
@@ -176,12 +185,14 @@ theme_override_font_size = 14
 text = "THÔNG SỐ CHIẾN ĐẤU & EX-SKILL"
 
 [node name="CombatStatsLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/CombatStatsPanel/StatsVBox"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_override_font_size = 14
 text = "HP: -- | ATK: -- | DEF: -- | Speed: -- | Tầm: --"
 autowrap_mode = 3
 
 [node name="ExSkillLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/CombatStatsPanel/StatsVBox"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.10, 0.42, 0.78, 1)
 theme_override_font_size = 14
@@ -201,9 +212,11 @@ theme_type_variation = &"SchaleTitleLabel"
 theme_override_font_size = 14
 text = "TRANG PHỤC / SKIN"
 
-[node name="SkinButtonsBox" type="HBoxContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/SkinSelectorPanel/SkinVBox"]
+[node name="SkinButtonsBox" type="HFlowContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/SkinSelectorPanel/SkinVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="BondProfilePanel" type="PanelContainer" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox"]
 layout_mode = 2
@@ -216,17 +229,21 @@ theme_override_constants/separation = 6
 layout_mode = 2
 
 [node name="BondStatusLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox/BondTopRow"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.08, 0.48, 0.85, 1)
 theme_override_font_size = 16
 text = "★ BOND LV.1 (0 / 150 EXP)"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="BondProgressBar" type="ProgressBar" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox/BondTopRow"]
 custom_minimum_size = Vector2(180, 16)
 layout_mode = 2
 
 [node name="FavPreferencesLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox/BondProfilePanel/BondVBox"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_override_font_size = 13
 text = "Quà yêu thích: -- | Món yêu thích: --"
@@ -237,6 +254,7 @@ layout_mode = 2
 theme_override_constants/separation = 4
 
 [node name="RosterStatusLabel" type="Label" parent="CenterContainer/RosterCard/RootVBox/ColumnsHBox/DetailPanel/DetailScroll/DetailVBox"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_override_font_size = 13
 text = ""

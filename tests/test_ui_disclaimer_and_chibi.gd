@@ -192,7 +192,9 @@ func _run_tests() -> void:
 	for tab_key in ["INVENTORY", "MAP", "CONTACTS", "MISSIONS", "BGM"]:
 		phone_ui.call(&"switch_tab", tab_key)
 		await process_frame
+		await process_frame
 		check(phone_frame != null and phone_frame.size.x <= 985.0, "PhoneFrame width must stay locked (<= 985) on tab %s (got %.1f)" % [tab_key, phone_frame.size.x if phone_frame else -1.0])
+		check(phone_frame != null and phone_frame.size.y <= 595.0, "PhoneFrame height must stay locked (<= 595) on tab %s (got %.1f)" % [tab_key, phone_frame.size.y if phone_frame else -1.0])
 	phone_ui.call(&"switch_tab", "CONTACTS")
 	var reply_btn := phone_ui.find_child("MomoReplyBtn_r1", true, false) as Button
 	check(reply_btn != null, "PhoneOS MomoTalk must render MomoReplyBtn_r1 for Hoshino")
@@ -207,8 +209,16 @@ func _run_tests() -> void:
 	check(roster_scene != null, "student_roster_menu.tscn must load")
 	var roster_ui := roster_scene.instantiate() as Control
 	root.add_child(roster_ui)
-	var office_list: Array[String] = ["hoshino"]
+	var roster_card := roster_ui.find_child("RosterCard", true, false) as Control
+	var office_list: Array[String] = ["hoshino", "shiroko", "nonomi"]
 	roster_ui.call(&"open_roster", "hoshino", office_list)
+	for sid in catalog.get_all_student_ids(null):
+		roster_ui.call(&"select_student", sid)
+		await process_frame
+		await process_frame
+		check(roster_card != null and roster_card.size.x <= 990.0, "RosterCard width must stay uniform (<= 990) for %s (got %.1f)" % [sid, roster_card.size.x if roster_card else -1.0])
+		check(roster_card != null and roster_card.size.y <= 635.0, "RosterCard height must stay uniform (<= 635) for %s (got %.1f)" % [sid, roster_card.size.y if roster_card else -1.0])
+	roster_ui.call(&"select_student", "hoshino")
 	var skin_btn := roster_ui.find_child("RosterSkinBtn_casual", true, false) as Button
 	check(skin_btn != null, "StudentRosterUI must build RosterSkinBtn_casual")
 	if skin_btn != null:

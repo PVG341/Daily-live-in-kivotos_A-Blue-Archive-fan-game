@@ -106,7 +106,9 @@ layout_mode = 2
 
 [node name="MapPanel" type="PanelContainer" parent="PhoneFrame/VBoxContainer"]
 visible = false
+clip_contents = true
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="MapVBox" type="VBoxContainer" parent="PhoneFrame/VBoxContainer/MapPanel"]
@@ -119,9 +121,11 @@ theme_type_variation = &"SchaleTitleLabel"
 text = "Bản đồ Thế giới Kivotos (Transit Network)"
 
 [node name="MapHint" type="Label" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 text = "Chọn khu vực trên bản đồ hoặc điểm dừng để dịch chuyển nhanh (0 AP | Liên quận: +0.5h)."
-autowrap_mode = 3
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="MapSplitHBox" type="HBoxContainer" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox"]
 layout_mode = 2
@@ -129,7 +133,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 12
 
 [node name="MapCanvasPanel" type="PanelContainer" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox/MapSplitHBox"]
-custom_minimum_size = Vector2(490, 290)
+custom_minimum_size = Vector2(490, 250)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -139,7 +143,7 @@ clip_contents = true
 layout_mode = 2
 
 [node name="MapDetailPanel" type="PanelContainer" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox/MapSplitHBox"]
-custom_minimum_size = Vector2(360, 290)
+custom_minimum_size = Vector2(360, 250)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -149,6 +153,7 @@ layout_mode = 2
 theme_override_constants/separation = 6
 
 [node name="MapZoneNameLabel" type="Label" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox/MapSplitHBox/MapDetailPanel/DetailVBox"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_type_variation = &"SchaleTitleLabel"
 theme_override_font_sizes/font_size = 18
@@ -159,14 +164,18 @@ autowrap_mode = 3
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Quận Sa mạc Abydos • Đã mở khóa"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="MapZoneDescLabel" type="Label" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox/MapSplitHBox/MapDetailPanel/DetailVBox"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "Trạm Xe buýt, Tiệm Ramen Shiba Seki & Phòng Ủy ban Đối sách"
 autowrap_mode = 3
 
 [node name="MapTravelCostLabel" type="Label" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox/MapSplitHBox/MapDetailPanel/DetailVBox"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "Thời gian: +0.5h • Chi phí: 0 AP"
@@ -174,6 +183,7 @@ autowrap_mode = 3
 
 [node name="MapWarningLabel" type="Label" parent="PhoneFrame/VBoxContainer/MapPanel/MapVBox/MapSplitHBox/MapDetailPanel/DetailVBox"]
 visible = false
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
@@ -224,7 +234,9 @@ layout_mode = 2
 
 [node name="BGMPanel" type="PanelContainer" parent="PhoneFrame/VBoxContainer"]
 visible = false
+clip_contents = true
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="BGMVBox" type="VBoxContainer" parent="PhoneFrame/VBoxContainer/BGMPanel"]
