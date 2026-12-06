@@ -24,10 +24,14 @@ const RESERVED_ROOT_SUBDIRS: Array[String] = [
 	"packages",
 	"furniture",
 	"zones",
+	"schedule",
 	"models",
 	"skins",
 	"audio",
 ]
+
+const VALID_SCHEDULE_SESSIONS: Array[String] = ["MORNING", "AFTERNOON", "EVENING", "NIGHT"]
+const DEFAULT_FREQUENT_SESSIONS: Array[String] = ["MORNING", "AFTERNOON", "EVENING"]
 
 var mod_root_dir: String = ""
 var settings_path: String = DEFAULT_MOD_SETTINGS_PATH
@@ -38,6 +42,7 @@ var loaded_students: Dictionary = {}
 var loaded_furniture: Dictionary = {}
 var loaded_zones: Dictionary = {}
 var loaded_student_extras: Dictionary = {}
+var loaded_schedule_rules: Array[Dictionary] = []
 var mod_conflicts: Array[Dictionary] = []
 var mod_errors: Array[Dictionary] = []
 var _mod_enabled_states: Dictionary = {}
@@ -66,6 +71,7 @@ func scan_and_load_mods() -> Array[Dictionary]:
 	loaded_furniture.clear()
 	loaded_zones.clear()
 	loaded_student_extras.clear()
+	loaded_schedule_rules.clear()
 	mod_conflicts.clear()
 	mod_errors.clear()
 	_student_owners.clear()
@@ -240,6 +246,12 @@ func get_loaded_furniture() -> Dictionary:
 func get_loaded_zones() -> Dictionary:
 	return loaded_zones.duplicate(true)
 
+func get_loaded_schedule_rules() -> Array[Dictionary]:
+	var copy: Array[Dictionary] = []
+	for rule in loaded_schedule_rules:
+		copy.append(rule.duplicate(true))
+	return copy
+
 func get_student_extra(student_id: String) -> Dictionary:
 	var val: Variant = loaded_student_extras.get(student_id, {})
 	return (val as Dictionary).duplicate(true) if val is Dictionary else {}
@@ -316,6 +328,7 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 		"students": [],
 		"furniture": [],
 		"zones": [],
+		"schedule_rules": [],
 		"packages": [],
 		"bgm_dirs": [],
 		"errors": mod_local_errors,
@@ -468,6 +481,79 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 					loaded_zones[zid] = z_entry
 					loaded_zone_ids.append(zid)
 
+	var loaded_schedule_rule_ids: Array[String] = []
+	var schedule_dir: String = mod_dir.path_join("schedule")
+	if DirAccess.dir_exists_absolute(schedule_dir):
+		var scdir := DirAccess.open(schedule_dir)
+		if scdir != null:
+			var sc_files: PackedStringArray = scdir.get_files()
+			sc_files.sort()
+			for sc_name in sc_files:
+				if sc_name.to_lower().ends_with(".json"):
+					var rel_sc_file: String = "schedule/%s" % sc_name
+					var raw_sc_json: String = _read_text_file(schedule_dir.path_join(sc_name))
+					var parsed_sc: Variant = _parse_json_dict(raw_sc_json)
+					if not (parsed_sc is Dictionary):
+						var sc_err := {
+							"mod_id": mod_id,
+							"file": rel_sc_file,
+							"reason": "JSON lịch trình không hợp lệ (không phải JSON Object)",
+						}
+						mod_errors.append(sc_err)
+						mod_local_errors.append(sc_err)
+						continue
+					var sc_dict := parsed_sc as Dictionary
+					if sc_dict.has("frequent_visitors"):
+						var fv_var: Variant = sc_dict["frequent_visitors"]
+						if not (fv_var is Array):
+							var fv_type_err := {
+								"mod_id": mod_id,
+								"file": rel_sc_file,
+								"reason": "Trường 'frequent_visitors' phải là mảng Array",
+							}
+							mod_errors.append(fv_type_err)
+							mod_local_errors.append(fv_type_err)
+						else:
+							for raw_fv in (fv_var as Array):
+								var fv_res: Dictionary = _parse_frequent_visitor_rule(raw_fv, mod_id, rel_sc_file)
+								if bool(fv_res.get("ok", false)):
+									var rule_d: Dictionary = fv_res.get("data", {}) as Dictionary
+									loaded_schedule_rules.append(rule_d)
+									loaded_schedule_rule_ids.append("freq:%s" % str(rule_d.get("student_id", "")))
+								else:
+									var fv_item_err := {
+										"mod_id": mod_id,
+										"file": rel_sc_file,
+										"reason": str(fv_res.get("error", "Mục 'frequent_visitors' không hợp lệ")),
+									}
+									mod_errors.append(fv_item_err)
+									mod_local_errors.append(fv_item_err)
+					if sc_dict.has("schedule_events"):
+						var ev_var: Variant = sc_dict["schedule_events"]
+						if not (ev_var is Array):
+							var ev_type_err := {
+								"mod_id": mod_id,
+								"file": rel_sc_file,
+								"reason": "Trường 'schedule_events' phải là mảng Array",
+							}
+							mod_errors.append(ev_type_err)
+							mod_local_errors.append(ev_type_err)
+						else:
+							for ev_idx in range((ev_var as Array).size()):
+								var ev_res: Dictionary = _parse_schedule_event_rule((ev_var as Array)[ev_idx], mod_id, rel_sc_file, ev_idx)
+								if bool(ev_res.get("ok", false)):
+									var ev_d: Dictionary = ev_res.get("data", {}) as Dictionary
+									loaded_schedule_rules.append(ev_d)
+									loaded_schedule_rule_ids.append("event:%s" % str(ev_d.get("event_id", "")))
+								else:
+									var ev_item_err := {
+										"mod_id": mod_id,
+										"file": rel_sc_file,
+										"reason": str(ev_res.get("error", "Mục 'schedule_events' không hợp lệ")),
+									}
+									mod_errors.append(ev_item_err)
+									mod_local_errors.append(ev_item_err)
+
 	var bgm_dirs: Array[String] = []
 	var mod_bgm_dir: String = mod_dir.path_join("audio/bgm")
 	if DirAccess.dir_exists_absolute(mod_bgm_dir):
@@ -476,6 +562,7 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 	mod_meta["students"] = loaded_student_ids
 	mod_meta["furniture"] = loaded_furniture_ids
 	mod_meta["zones"] = loaded_zone_ids
+	mod_meta["schedule_rules"] = loaded_schedule_rule_ids
 	mod_meta["packages"] = loaded_packages
 	mod_meta["bgm_dirs"] = bgm_dirs
 	mod_meta["errors"] = mod_local_errors
@@ -507,6 +594,12 @@ func _extract_student_extras(data: Dictionary, mod_dir: String) -> Dictionary:
 		if data.has(k):
 			var v: Variant = data[k]
 			extras[k] = v.duplicate(true) if (v is Dictionary or v is Array) else v
+	if data.has("frequent_office_visitor") and data["frequent_office_visitor"] is bool:
+		extras["frequent_office_visitor"] = bool(data["frequent_office_visitor"])
+	if data.has("frequent_sessions") and data["frequent_sessions"] is Array:
+		var ses_res: Dictionary = _normalize_schedule_sessions(data["frequent_sessions"], DEFAULT_FREQUENT_SESSIONS)
+		if bool(ses_res.get("ok", false)):
+			extras["frequent_sessions"] = ses_res.get("sessions", DEFAULT_FREQUENT_SESSIONS.duplicate())
 	if data.has("skins") and data["skins"] is Array:
 		var resolved_skins: Array = []
 		for raw_skin in (data["skins"] as Array):
@@ -689,6 +782,113 @@ func _parse_and_validate_zone_dict(raw: Dictionary, mod_id: String, mod_dir: Str
 
 	return {"ok": true, "data": out, "error": ""}
 
+func _normalize_schedule_sessions(raw_sessions: Variant, fallback_sessions: Array[String]) -> Dictionary:
+	if raw_sessions == null:
+		return {"ok": true, "sessions": fallback_sessions.duplicate()}
+	if not (raw_sessions is Array):
+		return {"ok": false, "sessions": [], "error": "Trường 'sessions' phải là mảng Array"}
+	var out: Array[String] = []
+	for raw_s in (raw_sessions as Array):
+		if not (raw_s is String):
+			return {"ok": false, "sessions": [], "error": "Mỗi phần tử trong 'sessions' phải là String"}
+		var clean_s: String = str(raw_s).strip_edges().to_upper()
+		if not VALID_SCHEDULE_SESSIONS.has(clean_s):
+			return {"ok": false, "sessions": [], "error": "Tên buổi không hợp lệ trong 'sessions': %s" % clean_s}
+		if not out.has(clean_s):
+			out.append(clean_s)
+	if out.is_empty():
+		out = fallback_sessions.duplicate()
+	return {"ok": true, "sessions": out}
+
+func _normalize_schedule_target_location(raw_loc: String) -> String:
+	var trimmed: String = raw_loc.strip_edges()
+	if trimmed.is_empty():
+		return "SCHALE_OFFICE"
+	var up: String = trimmed.to_upper()
+	if up == "SCHALE_OFFICE":
+		return "SCHALE_OFFICE"
+	if up.begins_with("HOME_CAMPUS:"):
+		return "HOME_CAMPUS:" + up.substr(12).strip_edges()
+	return trimmed.to_lower()
+
+func _parse_frequent_visitor_rule(raw: Variant, mod_id: String, rel_file: String) -> Dictionary:
+	if not (raw is Dictionary):
+		return {"ok": false, "data": {}, "error": "Mỗi phần tử 'frequent_visitors' phải là Dictionary"}
+	var d := raw as Dictionary
+	if not d.has("student_id") or not (d["student_id"] is String):
+		return {"ok": false, "data": {}, "error": "Mục 'frequent_visitors' thiếu trường chuỗi 'student_id'"}
+	var sid: String = str(d["student_id"]).strip_edges().to_lower()
+	if sid.is_empty():
+		return {"ok": false, "data": {}, "error": "Mục 'frequent_visitors' có 'student_id' rỗng"}
+	var ses_res: Dictionary = _normalize_schedule_sessions(d.get("sessions", null), DEFAULT_FREQUENT_SESSIONS)
+	if not bool(ses_res.get("ok", false)):
+		return {"ok": false, "data": {}, "error": str(ses_res.get("error", ""))}
+	return {
+		"ok": true,
+		"data": {
+			"rule_type": "frequent_visitor",
+			"student_id": sid,
+			"sessions": ses_res.get("sessions", DEFAULT_FREQUENT_SESSIONS.duplicate()),
+			"mod_id": mod_id,
+			"source_file": rel_file,
+		},
+		"error": "",
+	}
+
+func _parse_schedule_event_rule(raw: Variant, mod_id: String, rel_file: String, idx: int) -> Dictionary:
+	if not (raw is Dictionary):
+		return {"ok": false, "data": {}, "error": "Mỗi phần tử 'schedule_events' phải là Dictionary"}
+	var d := raw as Dictionary
+	if not d.has("student_id") or not (d["student_id"] is String):
+		return {"ok": false, "data": {}, "error": "Mục 'schedule_events' thiếu trường chuỗi 'student_id'"}
+	var sid: String = str(d["student_id"]).strip_edges().to_lower()
+	if sid.is_empty():
+		return {"ok": false, "data": {}, "error": "Mục 'schedule_events' có 'student_id' rỗng"}
+	if not d.has("start_day"):
+		return {"ok": false, "data": {}, "error": "Mục 'schedule_events' cho '%s' thiếu 'start_day'" % sid}
+	var sd_var: Variant = d["start_day"]
+	if not (sd_var is int or sd_var is float):
+		return {"ok": false, "data": {}, "error": "Trường 'start_day' cho '%s' phải là số nguyên" % sid}
+	var start_day: int = int(sd_var)
+	if start_day < 1:
+		return {"ok": false, "data": {}, "error": "Trường 'start_day' cho '%s' phải >= 1" % sid}
+	var end_day: int = start_day
+	if d.has("end_day"):
+		var ed_var: Variant = d["end_day"]
+		if not (ed_var is int or ed_var is float):
+			return {"ok": false, "data": {}, "error": "Trường 'end_day' cho '%s' phải là số nguyên" % sid}
+		end_day = int(ed_var)
+		if end_day < start_day:
+			return {"ok": false, "data": {}, "error": "Trường 'end_day' (%d) < 'start_day' (%d) cho '%s'" % [end_day, start_day, sid]}
+	var loc_str: String = "SCHALE_OFFICE"
+	if d.has("target_location"):
+		if not (d["target_location"] is String):
+			return {"ok": false, "data": {}, "error": "Trường 'target_location' cho '%s' phải là String" % sid}
+		loc_str = _normalize_schedule_target_location(str(d["target_location"]))
+	var empty_arr: Array[String] = []
+	var ses_res: Dictionary = _normalize_schedule_sessions(d.get("sessions", null), empty_arr)
+	if not bool(ses_res.get("ok", false)):
+		return {"ok": false, "data": {}, "error": str(ses_res.get("error", ""))}
+	var ev_id: String = str(d.get("event_id", "%s_%s_%d_%d" % [mod_id, sid, start_day, idx])).strip_edges()
+	if ev_id.is_empty():
+		ev_id = "%s_%s_%d_%d" % [mod_id, sid, start_day, idx]
+	return {
+		"ok": true,
+		"data": {
+			"rule_type": "schedule_event",
+			"event_id": ev_id,
+			"student_id": sid,
+			"target_location": loc_str,
+			"start_day": start_day,
+			"end_day": end_day,
+			"sessions": ses_res.get("sessions", empty_arr),
+			"note": str(d.get("note", "")),
+			"mod_id": mod_id,
+			"source_file": rel_file,
+		},
+		"error": "",
+	}
+
 func _load_pcks_in_dir(dir_path: String) -> Array[String]:
 	var loaded: Array[String] = []
 	var dir := DirAccess.open(dir_path)
@@ -709,6 +909,7 @@ func _has_mod_contents(dir_path: String) -> bool:
 		or DirAccess.dir_exists_absolute(dir_path.path_join("students"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("furniture"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("zones"))
+		or DirAccess.dir_exists_absolute(dir_path.path_join("schedule"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("audio/bgm"))
 		or DirAccess.dir_exists_absolute(dir_path.path_join("packages"))
 	)

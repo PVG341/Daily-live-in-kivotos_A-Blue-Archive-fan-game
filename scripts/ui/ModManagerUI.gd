@@ -104,6 +104,7 @@ func _rebuild_mod_list_ui(mods: Array[Dictionary]) -> void:
 		var students_arr: Array = mod_entry.get("students", []) if mod_entry.get("students", []) is Array else []
 		var furn_arr: Array = mod_entry.get("furniture", []) if mod_entry.get("furniture", []) is Array else []
 		var zones_arr: Array = mod_entry.get("zones", []) if mod_entry.get("zones", []) is Array else []
+		var sched_arr: Array = mod_entry.get("schedule_rules", []) if mod_entry.get("schedule_rules", []) is Array else []
 		var pck_arr: Array = mod_entry.get("packages", []) if mod_entry.get("packages", []) is Array else []
 		var local_errors: Array = mod_entry.get("errors", []) if mod_entry.get("errors", []) is Array else []
 		var local_conflicts: Array = mod_entry.get("conflicts", []) if mod_entry.get("conflicts", []) is Array else []
@@ -147,6 +148,8 @@ func _rebuild_mod_list_ui(mods: Array[Dictionary]) -> void:
 			detail_parts.append("%d Nội thất" % furn_arr.size())
 		if not zones_arr.is_empty():
 			detail_parts.append("%d Khu vực" % zones_arr.size())
+		if not sched_arr.is_empty():
+			detail_parts.append("%d Lịch trình" % sched_arr.size())
 		if not pck_arr.is_empty():
 			detail_parts.append("%d Gói .pck" % pck_arr.size())
 		if not local_conflicts.is_empty():

@@ -46,6 +46,30 @@ horizontal_alignment = 2
 clip_text = true
 text_overrun_behavior = 3
 
+[node name="ScheduleSummaryBar" type="HBoxContainer" parent="ContactsRoot"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TodayScheduleLabel" type="Label" parent="ContactsRoot/ScheduleSummaryBar"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.10, 0.36, 0.62, 1)
+theme_override_font_size = 12
+text = "Lịch trực hôm nay: Đang đồng bộ..."
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="DailyInvitesLabel" type="Label" parent="ContactsRoot/ScheduleSummaryBar"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.48, 0.85, 1)
+theme_override_font_size = 12
+text = "Lượt mời hôm nay: 2/2"
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+
 [node name="MomoColumns" type="HBoxContainer" parent="ContactsRoot"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -102,10 +126,12 @@ clip_text = true
 text_overrun_behavior = 3
 
 [node name="InviteOfficeButton" type="Button" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn/ChatHeaderRow"]
-custom_minimum_size = Vector2(168, 34)
+custom_minimum_size = Vector2(180, 34)
 layout_mode = 2
 theme_type_variation = &"SchaleAccentButton"
-text = "📩 Mời ghé Văn phòng"
+text = "Mời ghé Văn phòng"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="ViewProfileButton" type="Button" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn/ChatHeaderRow"]
 custom_minimum_size = Vector2(96, 34)
@@ -128,6 +154,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
 [node name="MomoStatusLabel" type="Label" parent="ContactsRoot/MomoColumns/MomoChatCard/MomoChatColumn"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_override_font_size = 13
 text = ""

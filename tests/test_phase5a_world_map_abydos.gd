@@ -207,6 +207,8 @@ func _run_tests() -> void:
 		_cleanup_node(abydos)
 		return
 
+	var sched_svc: Variant = preload("res://scripts/hub/StudentScheduleService.gd").new()
+	var office_duty_ids: Array = sched_svc.get_zone_students("SCHALE_OFFICE", 1, "MORNING", {"save_manager": save_mgr}).get("all_present", [])
 	var spawned: Array[Node] = abydos.get_spawned_visitors()
 	if not check(spawned.size() == 3, "Abydos visitor spawn count must respect SettingsManager.max_active_students cap (3)"):
 		_cleanup_node(abydos)
@@ -215,6 +217,9 @@ func _run_tests() -> void:
 		var sid: String = str(npc.get(&"student_id"))
 		var prof: Dictionary = catalog.get_student_profile(sid, null)
 		if not check(str(prof.get("school", "")) == "ABYDOS", "Abydos zone must only spawn ABYDOS school students, found: " + sid):
+			_cleanup_node(abydos)
+			return
+		if not check(not office_duty_ids.has(sid), "Abydos visitor '%s' must not simultaneously appear in SCHALE_OFFICE" % sid):
 			_cleanup_node(abydos)
 			return
 

@@ -8,6 +8,8 @@ signal save_deleted(slot: int)
 const FALLBACK_SAVE_DIR: String = "user://saves"
 const AUTOSAVE_SLOT: int = 0
 const MANUAL_SLOT_IDS: Array[int] = [1, 2, 3]
+const DAILY_INVITE_LIMIT: int = 2
+const DEFAULT_LEGACY_SCHEDULE_SEED: int = 10001
 
 var save_dir: String = ""
 var current_slot: int = 1
@@ -15,6 +17,7 @@ var autosave_enabled: bool = true
 var track_playtime: bool = false
 var _fallback_warned: bool = false
 var _suppress_autosave_signal: bool = false
+var is_deserializing: bool = false
 
 # Autoload / Dependency references (injected or resolved via tree)
 var day_cycle_manager: Node = null
@@ -53,6 +56,20 @@ var claimed_daily_checkin_day: int = 0
 var unlocked_hub_students: Array[String] = []
 var collected_daily_pickups: Dictionary = {}
 var claimed_daily_ramen_ap_day: int = 0
+
+# Phase 5 Sub-project 2: Student Schedule & MomoTalk Invites state
+var schedule_seed: int = DEFAULT_LEGACY_SCHEDULE_SEED
+var office_met_last_week: Dictionary = {}
+var office_met_current_week: Dictionary = {"week": 0, "students": []}
+var office_attended_sessions: Dictionary = {"day": 1, "sessions": []}
+var weekly_pool_snapshot: Dictionary = {}
+var schedule_last_day: int = 1
+var schedule_last_tod: String = "MORNING"
+var active_schedule_events: Array[Dictionary] = []
+var pending_office_invites: Array[Dictionary] = []
+var daily_invites_used: int = 0
+var daily_invites_day: int = 1
+var missed_shift_notes: Array[Dictionary] = []
 
 func _init() -> void:
 	save_dir = get_save_root_dir()
@@ -468,6 +485,190 @@ func invite_student_to_office(student_id: String) -> void:
 func clear_invited_office_students() -> void:
 	invited_office_students.clear()
 
+func get_remaining_daily_invites(day: int, limit: int = DAILY_INVITE_LIMIT) -> int:
+	var clean_day: int = maxi(1, day)
+	if daily_invites_day != clean_day:
+		return maxi(0, limit)
+	return maxi(0, limit - maxi(0, daily_invites_used))
+
+func record_daily_invite_used(day: int) -> void:
+	var clean_day: int = maxi(1, day)
+	if daily_invites_day != clean_day:
+		daily_invites_day = clean_day
+		daily_invites_used = 0
+	daily_invites_used += 1
+
+func add_pending_office_invite(student_id: String, day: int, session: String, delay_seconds: float = 10.0) -> Dictionary:
+	var sid: String = student_id.strip_edges().to_lower()
+	var sess: String = session.strip_edges().to_upper()
+	var clean_day: int = maxi(1, day)
+	var rem: float = maxf(0.0, delay_seconds)
+	var st: String = "ARRIVED" if rem <= 0.0 else "EN_ROUTE"
+	if sid.is_empty() or sess.is_empty():
+		return {}
+	for i in range(pending_office_invites.size()):
+		var entry: Dictionary = pending_office_invites[i]
+		if str(entry.get("student_id", "")).strip_edges().to_lower() == sid and int(entry.get("day", -1)) == clean_day and str(entry.get("session", "")).to_upper() == sess:
+			entry["remaining_seconds"] = rem
+			entry["status"] = st
+			return entry.duplicate(true)
+	var new_entry: Dictionary = {
+		"student_id": sid,
+		"day": clean_day,
+		"session": sess,
+		"remaining_seconds": rem,
+		"status": st,
+	}
+	pending_office_invites.append(new_entry)
+	return new_entry.duplicate(true)
+
+func prune_expired_office_invites(day: int, session: String) -> int:
+	var clean_day: int = maxi(1, day)
+	var clean_sess: String = session.strip_edges().to_upper()
+	var kept: Array[Dictionary] = []
+	var removed: int = 0
+	for entry in pending_office_invites:
+		if int(entry.get("day", -1)) == clean_day and str(entry.get("session", "")).to_upper() == clean_sess:
+			kept.append(entry)
+		else:
+			removed += 1
+	pending_office_invites = kept
+	return removed
+
+func rollover_met_week_if_needed(new_week_index: int) -> bool:
+	var target_week: int = maxi(0, new_week_index)
+	var tracked_week: int = int(office_met_current_week.get("week", 0))
+	if target_week <= tracked_week:
+		return false
+	var cur_students_var: Variant = office_met_current_week.get("students", [])
+	if cur_students_var is Array:
+		for raw_sid in (cur_students_var as Array):
+			var sid: String = str(raw_sid).strip_edges().to_lower()
+			if not sid.is_empty():
+				var prev_w: int = int(office_met_last_week.get(sid, -999))
+				if tracked_week > prev_w:
+					office_met_last_week[sid] = tracked_week
+	office_met_current_week = {"week": target_week, "students": []}
+	if not weekly_pool_snapshot.is_empty() and int(weekly_pool_snapshot.get("week", -1)) < target_week:
+		weekly_pool_snapshot.clear()
+	return true
+
+func record_office_met_students(week_index: int, student_ids: Array) -> void:
+	var target_week: int = maxi(0, week_index)
+	rollover_met_week_if_needed(target_week)
+	if int(office_met_current_week.get("week", -1)) != target_week:
+		return
+	var arr: Array = []
+	var cur_var: Variant = office_met_current_week.get("students", [])
+	if cur_var is Array:
+		arr = (cur_var as Array).duplicate()
+	for raw_sid in student_ids:
+		var sid: String = str(raw_sid).strip_edges().to_lower()
+		if not sid.is_empty() and not arr.has(sid):
+			arr.append(sid)
+	office_met_current_week["students"] = arr
+
+func record_office_session_attended(day: int, session: String) -> void:
+	var clean_day: int = maxi(1, day)
+	var clean_sess: String = session.strip_edges().to_upper()
+	if clean_sess.is_empty():
+		return
+	if int(office_attended_sessions.get("day", -1)) != clean_day:
+		office_attended_sessions = {"day": clean_day, "sessions": []}
+	var sess_arr: Array = []
+	var cur_var: Variant = office_attended_sessions.get("sessions", [])
+	if cur_var is Array:
+		sess_arr = (cur_var as Array).duplicate()
+	if not sess_arr.has(clean_sess):
+		sess_arr.append(clean_sess)
+	office_attended_sessions["sessions"] = sess_arr
+
+func was_office_session_attended(day: int, session: String) -> bool:
+	var clean_day: int = maxi(1, day)
+	var clean_sess: String = session.strip_edges().to_upper()
+	if int(office_attended_sessions.get("day", -1)) != clean_day:
+		return false
+	var cur_var: Variant = office_attended_sessions.get("sessions", [])
+	return (cur_var is Array) and (cur_var as Array).has(clean_sess)
+
+func add_missed_shift_note(student_id: String, day: int, session: String, text: String) -> void:
+	var sid: String = student_id.strip_edges().to_lower()
+	var clean_day: int = maxi(1, day)
+	var clean_sess: String = session.strip_edges().to_upper()
+	if sid.is_empty():
+		return
+	for existing in missed_shift_notes:
+		if str(existing.get("student_id", "")) == sid and int(existing.get("day", -1)) == clean_day and str(existing.get("session", "")) == clean_sess:
+			return
+	missed_shift_notes.append({
+		"student_id": sid,
+		"day": clean_day,
+		"session": clean_sess,
+		"text": text,
+		"read": false,
+	})
+	while missed_shift_notes.size() > 5:
+		missed_shift_notes.remove_at(0)
+
+func consume_unread_missed_shift_notes() -> Array[Dictionary]:
+	var unread: Array[Dictionary] = []
+	for entry in missed_shift_notes:
+		if not bool(entry.get("read", false)):
+			unread.append(entry.duplicate(true))
+			entry["read"] = true
+	return unread
+
+func add_schedule_event(event_dict: Dictionary) -> void:
+	var sid: String = str(event_dict.get("student_id", "")).strip_edges().to_lower()
+	var s_day: int = maxi(1, int(event_dict.get("start_day", 1)))
+	var e_day: int = maxi(s_day, int(event_dict.get("end_day", s_day)))
+	if sid.is_empty():
+		return
+	var ev_id: String = str(event_dict.get("event_id", "ev_%s_%d" % [sid, s_day])).strip_edges()
+	var raw_loc: String = str(event_dict.get("target_location", "SCHALE_OFFICE")).strip_edges()
+	var norm_loc: String = "SCHALE_OFFICE"
+	if not raw_loc.is_empty():
+		var up_loc: String = raw_loc.to_upper()
+		if up_loc == "SCHALE_OFFICE":
+			norm_loc = "SCHALE_OFFICE"
+		elif up_loc.begins_with("HOME_CAMPUS:"):
+			norm_loc = "HOME_CAMPUS:" + up_loc.substr(12).strip_edges()
+		else:
+			norm_loc = raw_loc.to_lower()
+	var clean_sessions: Array[String] = []
+	var ses_var: Variant = event_dict.get("sessions", [])
+	if ses_var is Array:
+		for raw_s in (ses_var as Array):
+			var cs: String = str(raw_s).strip_edges().to_upper()
+			if not cs.is_empty() and not clean_sessions.has(cs):
+				clean_sessions.append(cs)
+	var normalized: Dictionary = {
+		"event_id": ev_id,
+		"student_id": sid,
+		"target_location": norm_loc,
+		"start_day": s_day,
+		"end_day": e_day,
+		"sessions": clean_sessions,
+		"note": str(event_dict.get("note", "")),
+	}
+	for i in range(active_schedule_events.size()):
+		if str(active_schedule_events[i].get("event_id", "")) == ev_id:
+			active_schedule_events[i] = normalized
+			return
+	active_schedule_events.append(normalized)
+
+func clear_schedule_events() -> void:
+	active_schedule_events.clear()
+
+func _hour_to_time_of_day(hour_val: float) -> String:
+	if hour_val >= 22.0 or hour_val < 7.0:
+		return "NIGHT"
+	elif hour_val < 12.0:
+		return "MORNING"
+	elif hour_val < 18.0:
+		return "AFTERNOON"
+	return "EVENING"
+
 func unlock_roguelike_card(card_id: String) -> bool:
 	if card_id.is_empty():
 		return false
@@ -592,7 +793,19 @@ func serialize_game_state() -> Dictionary:
 		"collected_daily_pickups": collected_daily_pickups.duplicate(true),
 		"claimed_daily_ramen_ap_day": claimed_daily_ramen_ap_day,
 		"current_zone": current_zone,
-		"playtime": playtime
+		"playtime": playtime,
+		"schedule_seed": schedule_seed,
+		"office_met_last_week": office_met_last_week.duplicate(true),
+		"office_met_current_week": office_met_current_week.duplicate(true),
+		"office_attended_sessions": office_attended_sessions.duplicate(true),
+		"weekly_pool_snapshot": weekly_pool_snapshot.duplicate(true),
+		"schedule_last_day": schedule_last_day,
+		"schedule_last_tod": schedule_last_tod,
+		"active_schedule_events": _dup_dict_array(active_schedule_events),
+		"pending_office_invites": _dup_dict_array(pending_office_invites),
+		"daily_invites_used": daily_invites_used,
+		"daily_invites_day": daily_invites_day,
+		"missed_shift_notes": _dup_dict_array(missed_shift_notes),
 	}
 	return state
 
@@ -706,6 +919,112 @@ func deserialize_game_state(data: Dictionary) -> bool:
 	if state_data.has("playtime"):
 		playtime = float(state_data["playtime"])
 
+	var raw_seed: int = int(state_data.get("schedule_seed", DEFAULT_LEGACY_SCHEDULE_SEED))
+	schedule_seed = raw_seed if raw_seed > 0 else DEFAULT_LEGACY_SCHEDULE_SEED
+
+	office_met_last_week.clear()
+	if state_data.has("office_met_last_week") and state_data["office_met_last_week"] is Dictionary:
+		for raw_k in (state_data["office_met_last_week"] as Dictionary):
+			var sk: String = str(raw_k).strip_edges().to_lower()
+			if not sk.is_empty():
+				office_met_last_week[sk] = int((state_data["office_met_last_week"] as Dictionary)[raw_k])
+
+	var fallback_week: int = int((maxi(1, current_day) - 1) / 7)
+	office_met_current_week = {"week": fallback_week, "students": []}
+	if state_data.has("office_met_current_week") and state_data["office_met_current_week"] is Dictionary:
+		var mcw := state_data["office_met_current_week"] as Dictionary
+		var cw_students: Array = []
+		if mcw.get("students") is Array:
+			for raw_s in (mcw["students"] as Array):
+				var ss: String = str(raw_s).strip_edges().to_lower()
+				if not ss.is_empty() and not cw_students.has(ss):
+					cw_students.append(ss)
+		office_met_current_week = {
+			"week": maxi(0, int(mcw.get("week", fallback_week))),
+			"students": cw_students,
+		}
+
+	office_attended_sessions = {"day": maxi(1, current_day), "sessions": []}
+	if state_data.has("office_attended_sessions") and state_data["office_attended_sessions"] is Dictionary:
+		var oas := state_data["office_attended_sessions"] as Dictionary
+		var sess_list: Array = []
+		if oas.get("sessions") is Array:
+			for raw_ses in (oas["sessions"] as Array):
+				var cs: String = str(raw_ses).strip_edges().to_upper()
+				if not cs.is_empty() and not sess_list.has(cs):
+					sess_list.append(cs)
+		office_attended_sessions = {
+			"day": maxi(1, int(oas.get("day", maxi(1, current_day)))),
+			"sessions": sess_list,
+		}
+
+	weekly_pool_snapshot.clear()
+	if state_data.has("weekly_pool_snapshot") and state_data["weekly_pool_snapshot"] is Dictionary:
+		var wps := state_data["weekly_pool_snapshot"] as Dictionary
+		if wps.has("pool") and wps["pool"] is Array:
+			var snap_pool: Array[String] = []
+			for raw_p in (wps["pool"] as Array):
+				var sp: String = str(raw_p).strip_edges().to_lower()
+				if not sp.is_empty() and not snap_pool.has(sp):
+					snap_pool.append(sp)
+			weekly_pool_snapshot = {
+				"week": maxi(0, int(wps.get("week", fallback_week))),
+				"pool": snap_pool,
+			}
+
+	schedule_last_day = maxi(1, int(state_data.get("schedule_last_day", maxi(1, current_day))))
+	var fallback_tod: String = _hour_to_time_of_day(current_hour)
+	schedule_last_tod = str(state_data.get("schedule_last_tod", fallback_tod)).strip_edges().to_upper()
+	if schedule_last_tod.is_empty():
+		schedule_last_tod = fallback_tod
+
+	active_schedule_events.clear()
+	if state_data.has("active_schedule_events") and state_data["active_schedule_events"] is Array:
+		for raw_ev in (state_data["active_schedule_events"] as Array):
+			if raw_ev is Dictionary:
+				add_schedule_event(raw_ev as Dictionary)
+
+	pending_office_invites.clear()
+	if state_data.has("pending_office_invites") and state_data["pending_office_invites"] is Array:
+		for raw_inv in (state_data["pending_office_invites"] as Array):
+			if raw_inv is Dictionary:
+				var invd := raw_inv as Dictionary
+				var inv_sid: String = str(invd.get("student_id", "")).strip_edges().to_lower()
+				var inv_ses: String = str(invd.get("session", "")).strip_edges().to_upper()
+				if not inv_sid.is_empty() and not inv_ses.is_empty():
+					var rem_sec: float = maxf(0.0, float(invd.get("remaining_seconds", 0.0)))
+					var inv_st: String = str(invd.get("status", "ARRIVED" if rem_sec <= 0.0 else "EN_ROUTE")).strip_edges().to_upper()
+					if inv_st != "ARRIVED" and inv_st != "EN_ROUTE":
+						inv_st = "ARRIVED" if rem_sec <= 0.0 else "EN_ROUTE"
+					pending_office_invites.append({
+						"student_id": inv_sid,
+						"day": maxi(1, int(invd.get("day", current_day))),
+						"session": inv_ses,
+						"remaining_seconds": rem_sec,
+						"status": inv_st,
+					})
+
+	daily_invites_used = maxi(0, int(state_data.get("daily_invites_used", 0)))
+	daily_invites_day = maxi(1, int(state_data.get("daily_invites_day", maxi(1, current_day))))
+
+	missed_shift_notes.clear()
+	if state_data.has("missed_shift_notes") and state_data["missed_shift_notes"] is Array:
+		for raw_note in (state_data["missed_shift_notes"] as Array):
+			if raw_note is Dictionary:
+				var nd := raw_note as Dictionary
+				var n_sid: String = str(nd.get("student_id", "")).strip_edges().to_lower()
+				if not n_sid.is_empty():
+					missed_shift_notes.append({
+						"student_id": n_sid,
+						"day": maxi(1, int(nd.get("day", current_day))),
+						"session": str(nd.get("session", "MORNING")).strip_edges().to_upper(),
+						"text": str(nd.get("text", "")),
+						"read": bool(nd.get("read", false)),
+					})
+		while missed_shift_notes.size() > 5:
+			missed_shift_notes.remove_at(0)
+
+	is_deserializing = true
 	var dcm_bus: Node = dcm._get_event_bus() if dcm != null and dcm.has_method("_get_event_bus") else null
 	if dcm != null and dcm.has_method("_emit_ap_changed"):
 		dcm._emit_ap_changed()
@@ -723,6 +1042,7 @@ func deserialize_game_state(data: Dictionary) -> bool:
 			var tod_val: String = str(dcm.call(&"get_time_of_day")) if (dcm != null and dcm.has_method(&"get_time_of_day")) else "MORNING"
 			var hr_val: float = float(dcm.get(&"current_hour")) if (dcm != null and &"current_hour" in dcm) else current_hour
 			bus.time_changed.emit(hr_val, tod_val)
+	is_deserializing = false
 
 	return true
 
@@ -933,6 +1253,20 @@ func reset_to_new_game() -> void:
 	unlocked_hub_students.clear()
 	collected_daily_pickups.clear()
 	claimed_daily_ramen_ap_day = 0
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	schedule_seed = rng.randi_range(10000, 2147483000)
+	office_met_last_week.clear()
+	office_met_current_week = {"week": 0, "students": []}
+	office_attended_sessions = {"day": 1, "sessions": []}
+	weekly_pool_snapshot.clear()
+	schedule_last_day = 1
+	schedule_last_tod = "MORNING"
+	active_schedule_events.clear()
+	pending_office_invites.clear()
+	daily_invites_used = 0
+	daily_invites_day = 1
+	missed_shift_notes.clear()
 	current_slot = 1
 
 	for student_id in students:
@@ -942,13 +1276,21 @@ func reset_to_new_game() -> void:
 			student.bond_exp = 0
 
 	_suppress_autosave_signal = true
+	is_deserializing = true
 	var dcm := _get_day_cycle_manager()
 	if dcm != null and dcm.has_method(&"reset_cycle"):
 		dcm.call(&"reset_cycle")
 	var bus := _get_event_bus()
 	if bus != null and bus.has_signal("credits_changed"):
 		bus.credits_changed.emit(0)
+	is_deserializing = false
 	_suppress_autosave_signal = false
+
+func _dup_dict_array(src: Array[Dictionary]) -> Array:
+	var out: Array = []
+	for item in src:
+		out.append(item.duplicate(true))
+	return out
 
 func _get_save_file_path(slot: int) -> String:
 	return save_dir.path_join("slot_%d.json" % slot)

@@ -5,6 +5,7 @@ extends Control
 const SortieDispatchServiceScript := preload("res://scripts/combat/SortieDispatchService.gd")
 const ProgressionManagerScript := preload("res://scripts/core/ProgressionManager.gd")
 const StudentCatalogServiceScript := preload("res://scripts/hub/StudentCatalogService.gd")
+const StudentScheduleServiceScript := preload("res://scripts/hub/StudentScheduleService.gd")
 const BondProgressTrackerScript := preload("res://scripts/intimacy/BondProgressTracker.gd")
 const MissionBtnPrefab := preload("res://scenes/ui/components/mission_card_button.tscn")
 const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
@@ -58,7 +59,10 @@ var _contacts_ui_built: bool = false
 var _static_buttons_wired: bool = false
 var _ui_styles: Dictionary = {}
 var _catalog := StudentCatalogServiceScript.new()
+var _schedule_service := StudentScheduleServiceScript.new()
 var _contacts_banner_lbl: Label = null
+var _today_schedule_lbl: Label = null
+var _daily_invites_lbl: Label = null
 var _momo_contacts_box: VBoxContainer = null
 var _chat_header_lbl: Label = null
 var _chat_messages_box: VBoxContainer = null
@@ -143,7 +147,7 @@ func refresh_live_panels(day_cycle_override: Node = null, save_mgr_override: Nod
 
 	_refresh_missions_panel(dcm, save_mgr, mod_loader)
 	_refresh_inventory_panel(save_mgr)
-	_refresh_contacts_panel(save_mgr, mod_loader)
+	_refresh_contacts_panel(save_mgr, mod_loader, dcm)
 	_refresh_map_panel(dcm, mod_loader)
 	refresh_bgm_panel()
 	_queue_phone_frame_bounds()
@@ -667,12 +671,131 @@ func send_momotalk_reply(
 		"student_reply": str(chosen_reply.get("student_reply", "")),
 	}
 
-func request_invite_student(student_id: String) -> void:
+func _resolve_contacts_day_and_tod(dcm_override: Node = null) -> Dictionary:
+	var dcm: Node = dcm_override if dcm_override != null else (get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null)
+	var cur_day: int = 1
+	var cur_tod: String = "MORNING"
+	if dcm != null and typeof(dcm) == TYPE_OBJECT and is_instance_valid(dcm):
+		if &"current_day" in dcm:
+			cur_day = maxi(1, int(dcm.get(&"current_day")))
+		if dcm.has_method(&"get_time_of_day"):
+			cur_tod = StudentScheduleServiceScript.normalize_session(str(dcm.call(&"get_time_of_day")))
+	return {"day": cur_day, "tod": cur_tod}
+
+func _format_names_csv(sids: Array, mod_loader: Node) -> String:
+	if sids.is_empty():
+		return "Trống"
+	var names: Array[String] = []
+	for raw_id in sids:
+		var sid: String = str(raw_id).strip_edges().to_lower()
+		if sid.is_empty():
+			continue
+		var prof: Dictionary = _catalog.get_student_profile(sid, mod_loader)
+		names.append(str(prof.get("student_name", sid.capitalize())))
+	return ", ".join(names) if not names.is_empty() else "Trống"
+
+func _update_invite_and_schedule_ui(cur_day: int, cur_tod: String, save_mgr: Node, mod_loader: Node) -> void:
+	var ctx: Dictionary = {
+		"save_manager": save_mgr,
+		"mod_loader": mod_loader,
+		"catalog": _catalog,
+		"current_day": cur_day,
+	}
+	if _today_schedule_lbl != null:
+		var day_sched: Dictionary = _schedule_service.get_day_office_schedule(cur_day, ctx)
+		var m_txt: String = _format_names_csv(day_sched.get("MORNING", []), mod_loader)
+		var a_txt: String = _format_names_csv(day_sched.get("AFTERNOON", []), mod_loader)
+		var e_txt: String = _format_names_csv(day_sched.get("EVENING", []), mod_loader)
+		_today_schedule_lbl.text = "Lịch trực hôm nay — Sáng: %s • Chiều: %s • Tối: %s" % [m_txt, a_txt, e_txt]
+		_today_schedule_lbl.tooltip_text = _today_schedule_lbl.text
+	if _daily_invites_lbl != null:
+		var rem_inv: int = StudentScheduleServiceScript.DAILY_INVITE_LIMIT
+		if save_mgr != null and typeof(save_mgr) == TYPE_OBJECT and is_instance_valid(save_mgr) and save_mgr.has_method(&"get_remaining_daily_invites"):
+			rem_inv = int(save_mgr.call(&"get_remaining_daily_invites", cur_day, StudentScheduleServiceScript.DAILY_INVITE_LIMIT))
+		_daily_invites_lbl.text = "Lượt mời hôm nay: %d/%d" % [rem_inv, StudentScheduleServiceScript.DAILY_INVITE_LIMIT]
+		_daily_invites_lbl.modulate = Color(0.08, 0.48, 0.85) if rem_inv > 0 else Color(0.82, 0.36, 0.16)
+	if _invite_btn != null and not _selected_chat_student_id.is_empty():
+		if save_mgr != null and typeof(save_mgr) == TYPE_OBJECT and is_instance_valid(save_mgr):
+			var chk: Dictionary = _schedule_service.can_invite_student(_selected_chat_student_id, cur_day, cur_tod, ctx)
+			var reason: String = str(chk.get("reason", "OK"))
+			match reason:
+				"ALREADY_AT_OFFICE":
+					_invite_btn.disabled = true
+					_invite_btn.text = "Đang ở Văn phòng"
+				"EN_ROUTE":
+					var secs: int = maxi(1, int(ceil(float(chk.get("remaining_seconds", 1.0)))))
+					_invite_btn.disabled = true
+					_invite_btn.text = "Đang tới (~%ds)" % secs
+				"DAILY_LIMIT_REACHED":
+					_invite_btn.disabled = true
+					_invite_btn.text = "Hết lượt mời hôm nay"
+				_:
+					_invite_btn.disabled = false
+					_invite_btn.text = "Mời ghé Văn phòng"
+		else:
+			var sel_here: bool = active_office_student_ids.has(_selected_chat_student_id)
+			_invite_btn.disabled = sel_here
+			_invite_btn.text = "Đang ở Văn phòng" if sel_here else "Mời ghé Văn phòng"
+		_invite_btn.tooltip_text = _invite_btn.text
+
+func refresh_invite_status_ui(
+	dcm_override: Node = null,
+	save_mgr_override: Node = null,
+	mod_loader_override: Node = null
+) -> void:
+	if not _contacts_ui_built:
+		return
+	var save_mgr: Node = save_mgr_override if save_mgr_override != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
+	var mod_loader: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
+	var dt: Dictionary = _resolve_contacts_day_and_tod(dcm_override)
+	_update_invite_and_schedule_ui(int(dt["day"]), str(dt["tod"]), save_mgr, mod_loader)
+
+func request_invite_student(
+	student_id: String,
+	dcm_override: Node = null,
+	save_mgr_override: Node = null,
+	mod_loader_override: Node = null
+) -> void:
 	if student_id.is_empty():
 		return
-	var prof: Dictionary = _catalog.get_student_profile(student_id)
+	var save_mgr: Node = save_mgr_override if save_mgr_override != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
+	var mod_loader: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
+	var dt: Dictionary = _resolve_contacts_day_and_tod(dcm_override)
+	var cur_day: int = int(dt["day"])
+	var cur_tod: String = str(dt["tod"])
+	var prof: Dictionary = _catalog.get_student_profile(student_id, mod_loader)
+	var sname: String = str(prof.get("student_name", student_id))
+
+	if save_mgr != null and typeof(save_mgr) == TYPE_OBJECT and is_instance_valid(save_mgr):
+		var ctx: Dictionary = {
+			"save_manager": save_mgr,
+			"mod_loader": mod_loader,
+			"catalog": _catalog,
+			"current_day": cur_day,
+		}
+		var chk: Dictionary = _schedule_service.can_invite_student(student_id, cur_day, cur_tod, ctx)
+		if not bool(chk.get("ok", false)):
+			var reason: String = str(chk.get("reason", ""))
+			if _momo_status_lbl != null:
+				match reason:
+					"ALREADY_AT_OFFICE":
+						_momo_status_lbl.text = "%s hiện đang ở Văn phòng Schale." % sname
+						_momo_status_lbl.modulate = Color(0.08, 0.48, 0.85)
+					"EN_ROUTE":
+						var secs: int = maxi(1, int(ceil(float(chk.get("remaining_seconds", 1.0)))))
+						_momo_status_lbl.text = "%s đang di chuyển tới Văn phòng (~%ds)..." % [sname, secs]
+						_momo_status_lbl.modulate = Color(0.08, 0.48, 0.85)
+					"DAILY_LIMIT_REACHED":
+						_momo_status_lbl.text = "⚠ Đã hết lượt mời hôm nay (tối đa %d/%d)." % [StudentScheduleServiceScript.DAILY_INVITE_LIMIT, StudentScheduleServiceScript.DAILY_INVITE_LIMIT]
+						_momo_status_lbl.modulate = Color(0.86, 0.36, 0.14)
+					_:
+						_momo_status_lbl.text = "Không thể mời %s lúc này." % sname
+						_momo_status_lbl.modulate = Color(0.82, 0.25, 0.22)
+			_update_invite_and_schedule_ui(cur_day, cur_tod, save_mgr, mod_loader)
+			return
+
 	if _momo_status_lbl != null:
-		_momo_status_lbl.text = "📩 Đã gửi lời mời %s ghé Văn phòng Schale ngay hôm nay!" % str(prof.get("student_name", student_id))
+		_momo_status_lbl.text = "📩 Đã gửi lời mời %s ghé Văn phòng Schale (~10 giây)!" % sname
 		_momo_status_lbl.modulate = Color(0.08, 0.48, 0.85)
 	invite_office_requested.emit(student_id)
 
@@ -1031,6 +1154,8 @@ func _build_contacts_ui() -> void:
 	var existing_replies := contacts_panel.find_child("ReplyOptionsBox", true, false) as VBoxContainer
 	if existing_momo_list != null and existing_chat_msgs != null and existing_replies != null:
 		_contacts_banner_lbl = contacts_panel.find_child("ContactsDiningBuffBanner", true, false) as Label
+		_today_schedule_lbl = contacts_panel.find_child("TodayScheduleLabel", true, false) as Label
+		_daily_invites_lbl = contacts_panel.find_child("DailyInvitesLabel", true, false) as Label
 		_momo_contacts_box = existing_momo_list
 		_chat_header_lbl = contacts_panel.find_child("ChatStudentTitleLabel", true, false) as Label
 		_chat_messages_box = existing_chat_msgs
@@ -1052,6 +1177,16 @@ func _build_contacts_ui() -> void:
 	_contacts_banner_lbl = Label.new()
 	_contacts_banner_lbl.name = "ContactsDiningBuffBanner"
 	root_vbox.add_child(_contacts_banner_lbl)
+
+	var sched_bar := HBoxContainer.new()
+	sched_bar.name = "ScheduleSummaryBar"
+	root_vbox.add_child(sched_bar)
+	_today_schedule_lbl = Label.new()
+	_today_schedule_lbl.name = "TodayScheduleLabel"
+	_daily_invites_lbl = Label.new()
+	_daily_invites_lbl.name = "DailyInvitesLabel"
+	sched_bar.add_child(_today_schedule_lbl)
+	sched_bar.add_child(_daily_invites_lbl)
 
 	var cols := HBoxContainer.new()
 	root_vbox.add_child(cols)
@@ -1078,11 +1213,15 @@ func _build_contacts_ui() -> void:
 	for n in [_chat_header_lbl, _invite_btn, _view_profile_btn, _chat_messages_box, _momo_status_lbl, _reply_options_box]:
 		right_col.add_child(n)
 
-func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node) -> void:
+func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node, dcm_override: Node = null) -> void:
 	if not _contacts_ui_built:
 		_build_contacts_ui()
 	if not _contacts_ui_built:
 		return
+
+	var dt: Dictionary = _resolve_contacts_day_and_tod(dcm_override)
+	var cur_day: int = int(dt["day"])
+	var cur_tod: String = str(dt["tod"])
 
 	if save_mgr != null and &"student_skins" in save_mgr:
 		var saved_skins_var: Variant = save_mgr.get(&"student_skins")
@@ -1102,6 +1241,27 @@ func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node) -> void:
 		else:
 			_contacts_banner_lbl.text = "MomoTalk — Kênh liên lạc Học sinh"
 		_contacts_banner_lbl.tooltip_text = _contacts_banner_lbl.text
+
+	var office_ids_live: Array[String] = active_office_student_ids.duplicate()
+	var en_route_ids_live: Array[String] = []
+	if save_mgr != null and typeof(save_mgr) == TYPE_OBJECT and is_instance_valid(save_mgr):
+		var sched_ctx: Dictionary = {
+			"save_manager": save_mgr,
+			"mod_loader": mod_loader,
+			"catalog": _catalog,
+			"current_day": cur_day,
+		}
+		var o_res: Dictionary = _schedule_service.get_zone_students(StudentScheduleServiceScript.OFFICE_LOCATION_ID, cur_day, cur_tod, sched_ctx)
+		var pres_var: Variant = o_res.get("all_present", [])
+		if pres_var is Array:
+			office_ids_live.clear()
+			for rs in (pres_var as Array):
+				office_ids_live.append(str(rs))
+		var en_var: Variant = o_res.get("en_route", [])
+		if en_var is Array:
+			for er in (en_var as Array):
+				if er is Dictionary:
+					en_route_ids_live.append(str((er as Dictionary).get("student_id", "")))
 
 	var tracker := BondProgressTrackerScript.new()
 	var ids: Array[String] = _catalog.get_all_student_ids(mod_loader)
@@ -1131,7 +1291,7 @@ func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node) -> void:
 			if sid == _selected_chat_student_id:
 				btn.theme_type_variation = &"SchaleAccentButton"
 			var unread_tag: String = "● " if has_unread else ""
-			var here_tag: String = " [VP]" if active_office_student_ids.has(sid) else ""
+			var here_tag: String = " [VP]" if office_ids_live.has(sid) else (" [Đang tới]" if en_route_ids_live.has(sid) else "")
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.clip_text = true
 			btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1141,12 +1301,14 @@ func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node) -> void:
 			btn.pressed.connect(func() -> void: select_momotalk_student(cap_sid), CONNECT_DEFERRED)
 			_momo_contacts_box.add_child(btn)
 
+	_update_invite_and_schedule_ui(cur_day, cur_tod, save_mgr, mod_loader)
+
 	if _selected_chat_student_id.is_empty():
+		_queue_phone_frame_bounds()
 		return
 
 	var sel_prof: Dictionary = _catalog.get_student_profile(_selected_chat_student_id, mod_loader)
 	var sel_lvl: int = _hydrate_student_level(tracker, save_mgr, _selected_chat_student_id)
-	var sel_here: bool = active_office_student_ids.has(_selected_chat_student_id)
 	if _chat_header_lbl != null:
 		_chat_header_lbl.text = "%s (%s)  •  Bond Lv.%d" % [
 			str(sel_prof.get("full_name", _selected_chat_student_id)),
@@ -1154,9 +1316,6 @@ func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node) -> void:
 			sel_lvl,
 		]
 		_chat_header_lbl.tooltip_text = _chat_header_lbl.text
-	if _invite_btn != null:
-		_invite_btn.disabled = sel_here
-		_invite_btn.text = "✓ Đang ở Văn phòng" if sel_here else "📩 Mời ghé Văn phòng"
 
 	_clear_box(_chat_messages_box)
 	_clear_box(_reply_options_box)
@@ -1216,7 +1375,7 @@ func _refresh_contacts_panel(save_mgr: Node, mod_loader: Node) -> void:
 			done_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			done_lbl.modulate = Color(0.28, 0.40, 0.54)
 			_reply_options_box.add_child(done_lbl)
-	_enforce_phone_frame_bounds()
+	_queue_phone_frame_bounds()
 
 func _hydrate_student_level(tracker: Object, save_mgr: Node, sid: String) -> int:
 	if save_mgr != null and save_mgr.has_method(&"hydrate_bond_tracker"):

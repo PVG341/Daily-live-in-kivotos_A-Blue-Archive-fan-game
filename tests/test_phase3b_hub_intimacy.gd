@@ -61,27 +61,20 @@ func _run_tests() -> void:
 	var orig_overflow_day: int = int(save_mgr.get(&"claimed_overflow_gift_day"))
 	var orig_momotalk: Dictionary = (save_mgr.get(&"momotalk_history") as Dictionary).duplicate(true)
 	var orig_invited: Array = (save_mgr.get(&"invited_office_students") as Array).duplicate()
+	var orig_saved_state: Dictionary = save_mgr.call(&"serialize_game_state") as Dictionary
 
 	var catalog := StudentCatalogServiceScript.new()
 
 	# Clean state for deterministic Phase 3B test
+	save_mgr.call(&"reset_to_new_game")
+	save_mgr.set(&"schedule_seed", 10001)
 	save_mgr.set(&"credits", 1000)
-	save_mgr.set(&"bonds", {})
-	save_mgr.set(&"bonds_exp", {})
-	save_mgr.set(&"inventory", [])
-	save_mgr.set(&"unlocked_roguelike_cards", [])
-	save_mgr.set(&"unlocked_bond_gates", {})
-	save_mgr.set(&"student_skins", {})
-	save_mgr.set(&"active_dining_buffs", {})
-	save_mgr.set(&"momotalk_history", {})
-	save_mgr.call(&"clear_invited_office_students")
 	save_mgr.set(&"office_comfort_score", 2000)
-	save_mgr.set(&"claimed_overflow_gift_day", 0)
 	dcm.set(&"current_day", 1)
 	dcm.set(&"current_hour", 8.0)
-	settings_mgr.call(&"apply_max_active_students", 3)
+	settings_mgr.call(&"apply_max_active_students", 1)
 
-	# 1. VisitorSpawner in schale_building.tscn (cap, overflow gift idempotency, settings resize, day rotation, non-overlap)
+	# 1. Schedule-driven VisitorSpawner in schale_building.tscn (cap 1->5, session shift swap, non-overlap)
 	var building_packed := load("res://scenes/hub/zones/schale_building.tscn") as PackedScene
 	var office_packed := load("res://scenes/hub/zones/schale_office.tscn") as PackedScene
 	if not check(building_packed != null and office_packed != null, "Hub zone scenes must load cleanly"):
@@ -91,19 +84,8 @@ func _run_tests() -> void:
 	root.add_child(building)
 	await process_frame
 
-	var visitors_day1: Array[Node] = building.get_spawned_visitors()
-	check(visitors_day1.size() == 3, "VisitorSpawner must respect SettingsManager.max_active_students=3 (got %d)" % visitors_day1.size())
-	var overflow1: Variant = building.last_visitor_result.get("overflow_queue", [])
-	check(overflow1 is Array and (overflow1 as Array).size() == 3, "With 6 students & high comfort, overflow_queue must contain 3 students")
-	check(int(save_mgr.call(&"get_inventory_item_qty", "gift_flower_bouquet")) == 3, "Daily overflow gift must award gift_flower_bouquet x3 on first visit of day 1")
-	check(int(save_mgr.get(&"claimed_overflow_gift_day")) == 1, "claimed_overflow_gift_day must advance to 1")
-	var credits_after_overflow: int = int(save_mgr.get(&"credits"))
-	check(credits_after_overflow > 1000, "Daily overflow bonus must also award bonus credits")
-
-	# Re-refreshing on same day must NOT duplicate overflow gift
-	building.refresh_office_visitors()
-	check(int(save_mgr.call(&"get_inventory_item_qty", "gift_flower_bouquet")) == 3, "Refreshing visitors on same day must not double-grant overflow gift")
-	check(int(save_mgr.get(&"credits")) == credits_after_overflow, "Refreshing visitors on same day must not double-grant bonus credits")
+	var visitors_cap1: Array[Node] = building.get_spawned_visitors()
+	check(visitors_cap1.size() == 1, "Schedule-driven VisitorSpawner must respect SettingsManager.max_active_students=1 (got %d)" % visitors_cap1.size())
 
 	# Non-overlap check against office Chair and MissionTerminal
 	var office_chair := building.find_child("Chair", true, false) as Node3D
@@ -114,25 +96,35 @@ func _run_tests() -> void:
 		if building.mission_terminal != null:
 			check(npc_pos.distance_to(building.mission_terminal.global_position) >= 1.5, "Visitor %s must not overlap MissionTerminal" % npc.name)
 
-	# Changing max_active_students via SettingsManager refreshes spawned count dynamically
+	# Changing max_active_students via SettingsManager up to 5 spawns both scheduled morning visitors (2)
 	settings_mgr.call(&"apply_max_active_students", 5)
 	await process_frame
-	check(building.get_spawned_visitors().size() == 5, "Raising max_active_students to 5 must dynamically spawn 5 visitors")
+	var morning_visitors: Array[Node] = building.get_spawned_visitors()
+	check(morning_visitors.size() == 2, "Daytime schedule must spawn 2 scheduled visitors in schale_building when cap=5 (got %d)" % morning_visitors.size())
+	var morning_ids: Array[String] = []
+	for mnpc in morning_visitors:
+		morning_ids.append(str(mnpc.get(&"student_id")))
 
-	var day1_first_id: String = str(building.get_spawned_visitors()[0].get(&"student_id"))
+	# Session transition MORNING -> AFTERNOON rotates office duty shift
+	dcm.call(&"advance_time", 5.0)
+	await process_frame
+	var afternoon_visitors: Array[Node] = building.get_spawned_visitors()
+	check(afternoon_visitors.size() == 2, "Afternoon shift must spawn 2 scheduled visitors (got %d)" % afternoon_visitors.size())
+	var afternoon_ids: Array[String] = []
+	for anpc in afternoon_visitors:
+		afternoon_ids.append(str(anpc.get(&"student_id")))
+	check(afternoon_ids != morning_ids, "Session transition MORNING -> AFTERNOON must swap scheduled office shift (%s -> %s)" % [str(morning_ids), str(afternoon_ids)])
+
 	dcm.call(&"advance_day")
 	await process_frame
 	var day2_visitors: Array[Node] = building.get_spawned_visitors()
-	check(day2_visitors.size() == 5, "Day 2 must still spawn 5 capped visitors")
-	var day2_first_id: String = str(day2_visitors[0].get(&"student_id"))
-	check(day2_first_id != day1_first_id, "Advancing day must rotate daily visitors (%s -> %s)" % [day1_first_id, day2_first_id])
-	check(int(save_mgr.get(&"claimed_overflow_gift_day")) == 2, "Day 2 must grant new daily overflow gift")
+	check(day2_visitors.size() == 2, "Day 2 MORNING shift must spawn 2 scheduled visitors")
 
 	# Check schale_office.tscn visitor spawning as well
 	var office := office_packed.instantiate()
 	root.add_child(office)
 	await process_frame
-	check(office.get_spawned_visitors().size() == 5, "schale_office.tscn must also spawn visiting students")
+	check(office.get_spawned_visitors().size() == 2, "schale_office.tscn must share SCHALE_OFFICE 2-student shift")
 	var office_chair2 := office.find_child("Chair", true, false) as Node3D
 	for onpc in office.get_spawned_visitors():
 		if office_chair2 != null:
@@ -144,12 +136,16 @@ func _run_tests() -> void:
 	# 2. In-world Dropdown menu, soft-lock walk-away, 3D Interaction Camera, submenus & farewell
 	settings_mgr.call(&"apply_max_active_students", 6)
 	await process_frame
-	check(building.get_spawned_visitors().size() == 6, "Raising max_active_students to 6 must spawn all 6 students")
-	var overflow_cap6: Variant = building.last_visitor_result.get("overflow_queue", [])
-	check(overflow_cap6 is Array and (overflow_cap6 as Array).is_empty(), "With cap=6 for 6 students, overflow_queue must be empty")
 
 	var hoshino_npc: Node = building.get_visitor_npc("hoshino")
-	if not check(hoshino_npc != null, "hoshino must be among active 6 visitors"):
+	if hoshino_npc == null:
+		building.invite_arrival_delay_override = 0.0
+		building.phone_os.call(&"request_invite_student", "hoshino")
+		await process_frame
+		building.invite_arrival_delay_override = -1.0
+		save_mgr.set(&"daily_invites_used", 0)
+		hoshino_npc = building.get_visitor_npc("hoshino")
+	if not check(hoshino_npc != null, "hoshino must be present in office (scheduled or instant-invited for Phase 3B interaction test)"):
 		return
 	if building.sensei != null:
 		building.sensei.position = (hoshino_npc as Node3D).position + Vector3(0.0, 0.0, 1.5)
@@ -313,17 +309,21 @@ func _run_tests() -> void:
 
 	# Priority Office Invite respecting max_active_students cap
 	settings_mgr.call(&"apply_max_active_students", 2)
+	save_mgr.set(&"daily_invites_used", 0)
 	await process_frame
+	var office_overflow: Array = building.last_visitor_result.get("overflow_queue", [])
 	var absent_sid: String = ""
 	for cand_sid in catalog.get_all_student_ids():
-		if building.get_visitor_npc(cand_sid) == null:
+		if building.get_visitor_npc(cand_sid) == null and not office_overflow.has(cand_sid):
 			absent_sid = cand_sid
 			break
-	check(not absent_sid.is_empty(), "With cap=2 out of 6 students, at least 1 student must be absent for MomoTalk invite test")
+	check(not absent_sid.is_empty(), "With cap=2 out of 8 students, at least 1 student must be absent for MomoTalk invite test")
+	building.invite_arrival_delay_override = 0.0
 	building.phone_os.call(&"request_invite_student", absent_sid)
 	await process_frame
+	building.invite_arrival_delay_override = -1.0
 	check(building.get_spawned_visitors().size() == 2, "Priority MomoTalk invite must keep visitor count capped at max_active_students=2")
-	check(building.get_visitor_npc(absent_sid) != null, "Invited student '%s' must appear immediately in office visitors" % absent_sid)
+	check(building.get_visitor_npc(absent_sid) != null, "Invited student '%s' must appear immediately when delay_override=0" % absent_sid)
 
 	# Terminal <-> Roster return flow (MISSIONS -> Học sinh [U] -> BackToTerminalButton -> MISSIONS)
 	building.phone_os.open_tab("MISSIONS")
@@ -428,6 +428,7 @@ func _run_tests() -> void:
 	buffed_hoshino = null
 
 	# 8. Restore autoloads & assert 0 orphan nodes
+	save_mgr.call(&"deserialize_game_state", orig_saved_state)
 	settings_mgr.call(&"apply_max_active_students", orig_max_students)
 	dcm.set(&"current_day", orig_day)
 	dcm.set(&"current_hour", orig_hour)

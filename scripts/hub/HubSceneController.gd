@@ -28,6 +28,7 @@ const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
 const ShibaClerkNPCScript := preload("res://scripts/hub/ShibaClerkNPC.gd")
 const RamenShopScene := preload("res://scenes/ui/ramen_shop_overlay.tscn")
 const DailyPickupItemScript := preload("res://scripts/hub/DailyPickupItem.gd")
+const StudentScheduleServiceScript := preload("res://scripts/hub/StudentScheduleService.gd")
 const TITLE_SCREEN_SCENE: String = "res://scenes/ui/main_menu.tscn"
 
 @export var hud_path: NodePath
@@ -75,6 +76,14 @@ var _pending_portal_curfew_key: String = ""
 var visitor_spawner := VisitorSpawnerScript.new()
 var _sortie_service := SortieDispatchServiceScript.new()
 var _catalog := StudentCatalogServiceScript.new()
+var _schedule_service := StudentScheduleServiceScript.new()
+var invite_arrival_delay_override: float = -1.0
+var last_shift_notification: String = ""
+var _pending_shift_refresh: bool = false
+var _pending_shift_reason: String = ""
+var _pending_arrived_names: Array[String] = []
+var _suppress_missed_shift_once: bool = false
+var _last_invite_ui_tick: float = 0.0
 var _visitors_container: Node3D = null
 var _spawned_visitors: Array[Node] = []
 var last_visitor_result: Dictionary = {}
@@ -144,7 +153,13 @@ func _ready() -> void:
 			save_mgr_node.call(&"grant_starter_pack_if_needed")
 	if decoration_controller != null:
 		decoration_controller.rebuild_from_save()
+	var init_dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if init_dcm != null and not _resolve_effective_zone_id().is_empty():
+		var init_day: int = maxi(1, int(init_dcm.get(&"current_day")))
+		var init_tod: String = str(init_dcm.call(&"get_time_of_day")) if init_dcm.has_method(&"get_time_of_day") else "MORNING"
+		sync_schedule_clock(init_day, init_tod, false, false)
 	refresh_office_visitors()
+	_show_unread_missed_shift_notes()
 	_refresh_daily_pickups()
 	_sync_lighting_and_clock(true)
 	_apply_graphics_settings_to_hub()
@@ -167,6 +182,7 @@ func _ready() -> void:
 				audio_mgr.call(&"play_bgm", initial_track)
 
 func _process(delta: float) -> void:
+	step_invite_timers(delta)
 	if _is_exiting_inworld_cam:
 		_step_inworld_camera_exit(delta)
 		return
@@ -512,6 +528,11 @@ func _on_hub_save_slot_loaded(_slot: int) -> void:
 	if decoration_controller != null and is_instance_valid(decoration_controller):
 		decoration_controller.rebuild_from_save()
 	_sync_lighting_and_clock(true)
+	var load_dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if load_dcm != null and not _resolve_effective_zone_id().is_empty():
+		var lday: int = maxi(1, int(load_dcm.get(&"current_day")))
+		var ltod: String = str(load_dcm.call(&"get_time_of_day")) if load_dcm.has_method(&"get_time_of_day") else "MORNING"
+		sync_schedule_clock(lday, ltod, false, false)
 	refresh_office_visitors()
 	_refresh_daily_pickups()
 	if phone_os != null and is_instance_valid(phone_os):
@@ -1087,28 +1108,72 @@ func _sync_lighting_and_clock(instant: bool = false) -> void:
 	if hud != null and hud.has_method(&"update_clock"):
 		hud.call(&"update_clock", hr, tod)
 
+func _resolve_effective_zone_id(zone_def: Dictionary = {}) -> String:
+	if not zone_def.is_empty():
+		var zid: String = str(zone_def.get("zone_id", "")).strip_edges().to_lower()
+		if not zid.is_empty():
+			return zid
+	if not current_zone_id.is_empty():
+		return current_zone_id
+	if find_child("AbydosSchoolBuilding", true, false) != null:
+		return "abydos_academy"
+	if find_child("Floor2_OfficeFloor", true, false) != null:
+		return "schale_building"
+	if find_child("SenseiDesk", true, false) != null:
+		return "schale_office"
+	return ""
+
+func _is_office_zone_ctx(mod_loader_override: Node = null) -> bool:
+	var zdef: Dictionary = _zone_def
+	if zdef.is_empty() and not current_zone_id.is_empty():
+		var ml: Node = mod_loader_override if mod_loader_override != null else (get_node_or_null("/root/ModLoader") if is_inside_tree() else null)
+		zdef = WorldMapCatalogScript.get_zone_def(current_zone_id, ml)
+	if not zdef.is_empty():
+		return bool(zdef.get("is_office_zone", false))
+	return find_child("Floor2_OfficeFloor", true, false) != null or find_child("SenseiDesk", true, false) != null
+
+func _is_dialogue_overlay_open() -> bool:
+	var st_open: bool = interaction_overlay != null and typeof(interaction_overlay) == TYPE_OBJECT and is_instance_valid(interaction_overlay) and bool(interaction_overlay.get(&"is_open"))
+	var cl_open: bool = clerk_interaction_overlay != null and typeof(clerk_interaction_overlay) == TYPE_OBJECT and is_instance_valid(clerk_interaction_overlay) and bool(clerk_interaction_overlay.get(&"is_open"))
+	return st_open or cl_open
+
+func _session_label_vn(tod: String) -> String:
+	match StudentScheduleServiceScript.normalize_session(tod):
+		"MORNING":
+			return "Sáng"
+		"AFTERNOON":
+			return "Chiều"
+		"EVENING":
+			return "Tối"
+		"NIGHT":
+			return "Khuya"
+	return "Sáng"
+
 func resolve_zone_visitor_ids(
 	zone_def: Dictionary,
-	_current_day: int,
-	_time_of_day: String,
+	current_day: int,
+	time_of_day: String,
 	save_mgr: Node,
 	mod_loader: Node
 ) -> Array[String]:
-	if zone_def.is_empty():
-		var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
-		var has_desk: bool = find_child("SenseiDesk", true, false) != null
-		var is_abydos_legacy: bool = find_child("AbydosSchoolBuilding", true, false) != null
-		if is_abydos_legacy:
-			return _catalog.get_school_student_ids("ABYDOS", mod_loader)
-		if has_floor2 or has_desk:
-			return _catalog.get_schale_office_visitor_ids(save_mgr, mod_loader)
+	var eff_zid: String = _resolve_effective_zone_id(zone_def)
+	if eff_zid.is_empty():
 		return []
-	if bool(zone_def.get("is_office_zone", false)):
-		return _catalog.get_schale_office_visitor_ids(save_mgr, mod_loader)
-	var school_id: String = str(zone_def.get("school_id", "")).strip_edges().to_upper()
-	if not school_id.is_empty():
-		return _catalog.get_school_student_ids(school_id, mod_loader)
-	return []
+	var ctx: Dictionary = {
+		"save_manager": save_mgr,
+		"mod_loader": mod_loader,
+		"catalog": _catalog,
+		"current_day": current_day,
+	}
+	var zres: Dictionary = _schedule_service.get_zone_students(eff_zid, current_day, time_of_day, ctx)
+	var out: Array[String] = []
+	var raw_var: Variant = zres.get("all_present", [])
+	if raw_var is Array:
+		for raw_s in (raw_var as Array):
+			var sid: String = str(raw_s).strip_edges().to_lower()
+			if not sid.is_empty() and not out.has(sid):
+				out.append(sid)
+	return out
 
 func _resolve_zone_student_cap(zone_def: Dictionary, settings_mgr: Node) -> int:
 	return WorldMapCatalogScript.get_effective_student_cap(zone_def, settings_mgr)
@@ -1134,37 +1199,28 @@ func refresh_office_visitors(
 	var has_floor2: bool = find_child("Floor2_OfficeFloor", true, false) != null
 	var has_desk: bool = find_child("SenseiDesk", true, false) != null
 	var is_abydos_legacy: bool = (find_child("AbydosSchoolBuilding", true, false) != null)
-	if zdef.is_empty() and not has_floor2 and not has_desk and not is_abydos_legacy:
+	var eff_zid: String = _resolve_effective_zone_id(zdef)
+	if eff_zid.is_empty():
 		last_visitor_result = {}
 		return {}
 
 	var current_day: int = day_override if day_override > 0 else (int(dcm.get(&"current_day")) if dcm != null and &"current_day" in dcm else 1)
 	var time_of_day: String = str(dcm.call(&"get_time_of_day")) if (dcm != null and dcm.has_method(&"get_time_of_day")) else "MORNING"
-	var all_ids: Array[String] = resolve_zone_visitor_ids(zdef, current_day, time_of_day, save_mgr, mod_loader)
-	if all_ids.is_empty():
-		last_visitor_result = {
-			"active_spawns": [],
-			"overflow_queue": [],
-			"bonus_gift_multiplier": 1.0,
-		}
-		return last_visitor_result
+	var sched_ctx: Dictionary = {
+		"save_manager": save_mgr,
+		"mod_loader": mod_loader,
+		"catalog": _catalog,
+		"current_day": current_day,
+	}
+	var zone_students: Dictionary = _schedule_service.get_zone_students(eff_zid, current_day, time_of_day, sched_ctx)
 
 	var is_office: bool = bool(zdef.get("is_office_zone", false)) if not zdef.is_empty() else (has_floor2 or has_desk)
 	var default_comfort: int = int(zdef.get("default_comfort_fallback", 500)) if not zdef.is_empty() else (900 if is_abydos_legacy else 500)
 	var comfort: int = comfort_override if comfort_override >= 0 else (int(save_mgr.get(&"office_comfort_score")) if (is_office and save_mgr != null and &"office_comfort_score" in save_mgr) else default_comfort)
 
-	var priority_ids: Array[String] = []
-	if is_office and save_mgr != null and &"invited_office_students" in save_mgr:
-		var inv_var: Variant = save_mgr.get(&"invited_office_students")
-		if inv_var is Array:
-			for raw_p in (inv_var as Array):
-				var p_sid: String = str(raw_p)
-				if not p_sid.is_empty():
-					priority_ids.append(p_sid)
-
 	var zone_cap: int = int(zdef.get("max_active_students_cap", 0)) if not zdef.is_empty() else 0
 	visitor_spawner.sync_from_settings(settings_mgr, zone_cap)
-	var vres: Dictionary = visitor_spawner.calculate_daily_visitors(all_ids, comfort, maxi(0, current_day - 1), priority_ids)
+	var vres: Dictionary = visitor_spawner.apply_schedule_cap(zone_students)
 	last_visitor_result = vres
 
 	if _visitors_container == null or not is_instance_valid(_visitors_container):
@@ -1258,28 +1314,219 @@ func refresh_office_visitors(
 		_visitors_container.add_child(npc)
 		_spawned_visitors.append(npc)
 
-	var active_str_ids: Array[String] = _get_active_visitor_ids()
+	if is_office and save_mgr != null and typeof(save_mgr) == TYPE_OBJECT and is_instance_valid(save_mgr):
+		if save_mgr.has_method(&"record_office_session_attended"):
+			save_mgr.call(&"record_office_session_attended", current_day, time_of_day)
+		var met_scheduled: Array[String] = []
+		var sched_var: Variant = zone_students.get("scheduled", [])
+		if sched_var is Array:
+			for raw_s in (sched_var as Array):
+				var s_sid: String = str(raw_s).strip_edges().to_lower()
+				if not s_sid.is_empty() and active_spawns.has(s_sid) and not met_scheduled.has(s_sid):
+					met_scheduled.append(s_sid)
+		if save_mgr.has_method(&"record_office_met_students"):
+			save_mgr.call(&"record_office_met_students", StudentScheduleServiceScript.get_week_index(current_day), met_scheduled)
+
+	var office_all_present: Array[String] = []
+	if is_office:
+		var oap_var: Variant = zone_students.get("all_present", [])
+		if oap_var is Array:
+			for rs in (oap_var as Array):
+				office_all_present.append(str(rs))
+	else:
+		var office_res: Dictionary = _schedule_service.get_zone_students(StudentScheduleServiceScript.OFFICE_LOCATION_ID, current_day, time_of_day, sched_ctx)
+		var oap2_var: Variant = office_res.get("all_present", [])
+		if oap2_var is Array:
+			for rs2 in (oap2_var as Array):
+				office_all_present.append(str(rs2))
 	if phone_os != null and is_instance_valid(phone_os) and phone_os.has_method(&"set_active_office_students"):
-		phone_os.call(&"set_active_office_students", active_str_ids)
+		phone_os.call(&"set_active_office_students", office_all_present)
+	var active_str_ids: Array[String] = _get_active_visitor_ids()
 	if student_roster != null and is_instance_valid(student_roster) and bool(student_roster.get(&"is_open")) and student_roster.has_method(&"refresh_roster"):
 		student_roster.call(&"refresh_roster", active_str_ids)
 
-	var overflow_var: Variant = vres.get("overflow_queue", [])
-	var overflow_count: int = (overflow_var as Array).size() if overflow_var is Array else 0
-	var mult: float = float(vres.get("bonus_gift_multiplier", 1.0))
-	if overflow_count > 0 and save_mgr != null and &"claimed_overflow_gift_day" in save_mgr:
-		var claimed_day: int = int(save_mgr.get(&"claimed_overflow_gift_day"))
-		if claimed_day < current_day:
-			save_mgr.set(&"claimed_overflow_gift_day", current_day)
-			var gift_qty: int = maxi(1, overflow_count)
-			var bonus_credits: int = int(round(100.0 * mult))
-			if save_mgr.has_method(&"add_inventory_item"):
-				save_mgr.call(&"add_inventory_item", "gift_flower_bouquet", gift_qty)
-			if save_mgr.has_method(&"add_credits"):
-				save_mgr.call(&"add_credits", bonus_credits)
 	if hud != null and hud.has_method(&"update_comfort"):
 		hud.call(&"update_comfort", comfort)
 	return vres
+
+func sync_schedule_clock(
+	cur_day: int,
+	cur_tod: String,
+	is_voluntary_sleep_or_curfew: bool = false,
+	announce_shift: bool = true
+) -> void:
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var mod_loader: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	if save_mgr == null or typeof(save_mgr) != TYPE_OBJECT or not is_instance_valid(save_mgr):
+		return
+	var clean_day: int = maxi(1, cur_day)
+	var clean_tod: String = StudentScheduleServiceScript.normalize_session(cur_tod)
+	var cur_week: int = StudentScheduleServiceScript.get_week_index(clean_day)
+
+	if save_mgr.has_method(&"rollover_met_week_if_needed"):
+		save_mgr.call(&"rollover_met_week_if_needed", cur_week)
+
+	var prev_day: int = int(save_mgr.get(&"schedule_last_day")) if &"schedule_last_day" in save_mgr else clean_day
+	var prev_tod: String = StudentScheduleServiceScript.normalize_session(str(save_mgr.get(&"schedule_last_tod"))) if &"schedule_last_tod" in save_mgr else clean_tod
+	var session_changed: bool = (clean_day != prev_day or clean_tod != prev_tod)
+
+	if session_changed:
+		if not is_voluntary_sleep_or_curfew and StudentScheduleServiceScript.is_daytime_session(prev_tod):
+			var attended_prev: bool = bool(save_mgr.call(&"was_office_session_attended", prev_day, prev_tod)) if save_mgr.has_method(&"was_office_session_attended") else false
+			if not attended_prev and save_mgr.has_method(&"add_missed_shift_note"):
+				var prev_ctx: Dictionary = {
+					"save_manager": save_mgr,
+					"mod_loader": mod_loader,
+					"catalog": _catalog,
+					"current_day": prev_day,
+				}
+				var prev_office: Dictionary = _schedule_service.get_zone_students(StudentScheduleServiceScript.OFFICE_LOCATION_ID, prev_day, prev_tod, prev_ctx)
+				var prev_sched_var: Variant = prev_office.get("scheduled", [])
+				if prev_sched_var is Array:
+					for raw_msid in (prev_sched_var as Array):
+						var msid: String = str(raw_msid).strip_edges().to_lower()
+						if msid.is_empty():
+							continue
+						var note_msg: String = "Em đã ghé Văn phòng trực ca %s Ngày %d nhưng Sensei đang bận bên ngoài. Hẹn lần trực tới nhé!" % [_session_label_vn(prev_tod), prev_day]
+						save_mgr.call(&"add_missed_shift_note", msid, prev_day, prev_tod, note_msg)
+
+		if save_mgr.has_method(&"prune_expired_office_invites"):
+			save_mgr.call(&"prune_expired_office_invites", clean_day, clean_tod)
+		save_mgr.set(&"schedule_last_day", clean_day)
+		save_mgr.set(&"schedule_last_tod", clean_tod)
+
+		if announce_shift and not _resolve_effective_zone_id().is_empty():
+			if _is_dialogue_overlay_open():
+				_pending_shift_refresh = true
+				_pending_shift_reason = "SHIFT"
+			else:
+				_execute_shift_refresh(clean_tod, true)
+
+func _execute_shift_refresh(time_of_day: String, announce: bool = true) -> void:
+	var mod_loader: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	var old_ids: Array[String] = _get_active_visitor_ids()
+	var old_names_map: Dictionary = {}
+	for oid in old_ids:
+		var prof: Dictionary = _catalog.get_student_profile(oid, mod_loader)
+		old_names_map[oid] = str(prof.get("student_name", oid.capitalize()))
+
+	refresh_office_visitors()
+	var new_ids: Array[String] = _get_active_visitor_ids()
+
+	var departed_names: Array[String] = []
+	for oid in old_ids:
+		if not new_ids.has(oid):
+			departed_names.append(str(old_names_map.get(oid, oid.capitalize())))
+
+	var arrived_names: Array[String] = []
+	for nid in new_ids:
+		if not old_ids.has(nid):
+			var nprof: Dictionary = _catalog.get_student_profile(nid, mod_loader)
+			arrived_names.append(str(nprof.get("student_name", nid.capitalize())))
+
+	var msg: String = ""
+	if not departed_names.is_empty() and not arrived_names.is_empty():
+		msg = "✦ Hết ca: %s đã ra về. Ca %s: %s." % [", ".join(departed_names), _session_label_vn(time_of_day), ", ".join(arrived_names)]
+	elif not departed_names.is_empty():
+		msg = "✦ Hết ca: %s đã kết thúc ca trực và trở về trường." % ", ".join(departed_names)
+	elif not arrived_names.is_empty() and not _pending_arrived_names.is_empty():
+		msg = "✦ %s đã đến Văn phòng Schale!" % ", ".join(_pending_arrived_names)
+	elif not arrived_names.is_empty():
+		msg = "✦ Ca %s: %s đã tới." % [_session_label_vn(time_of_day), ", ".join(arrived_names)]
+
+	_pending_arrived_names.clear()
+	_pending_shift_refresh = false
+	_pending_shift_reason = ""
+	if not msg.is_empty():
+		last_shift_notification = msg
+		if announce and hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+			hud.call(&"show_notification", msg, 4.2)
+
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
+
+func _show_unread_missed_shift_notes() -> void:
+	if not _is_office_zone_ctx():
+		return
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	var mod_loader: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	if save_mgr == null or not save_mgr.has_method(&"consume_unread_missed_shift_notes"):
+		return
+	var notes_var: Variant = save_mgr.call(&"consume_unread_missed_shift_notes")
+	if not (notes_var is Array) or (notes_var as Array).is_empty():
+		return
+	var names: Array[String] = []
+	for raw_n in (notes_var as Array):
+		if raw_n is Dictionary:
+			var n_sid: String = str((raw_n as Dictionary).get("student_id", ""))
+			if not n_sid.is_empty():
+				var sname: String = str(_catalog.get_student_profile(n_sid, mod_loader).get("student_name", n_sid.capitalize()))
+				if not names.has(sname):
+					names.append(sname)
+	if not names.is_empty() and hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+		hud.call(&"show_notification", "✉ Lời nhắn để lại bàn làm việc (%s): \"Em đã ghé trực ca nhưng Sensei đi vắng — hẹn dịp tới!\"" % ", ".join(names), 4.5)
+
+func step_invite_timers(delta: float) -> void:
+	if delta <= 0.0 or not is_inside_tree() or get_tree().paused or _is_blocking_modal_open():
+		return
+	var save_mgr: Node = get_node_or_null("/root/SaveManager")
+	var dcm: Node = get_node_or_null("/root/DayCycleManager")
+	if save_mgr == null or dcm == null or not (&"pending_office_invites" in save_mgr):
+		return
+	var invites_var: Variant = save_mgr.get(&"pending_office_invites")
+	if not (invites_var is Array) or (invites_var as Array).is_empty():
+		return
+
+	var cur_day: int = maxi(1, int(dcm.get(&"current_day")))
+	var cur_tod: String = StudentScheduleServiceScript.normalize_session(str(dcm.call(&"get_time_of_day"))) if dcm.has_method(&"get_time_of_day") else "MORNING"
+	var mod_loader: Node = get_node_or_null("/root/ModLoader")
+
+	var any_en_route: bool = false
+	var newly_arrived_names: Array[String] = []
+	for raw_entry in (invites_var as Array):
+		if not (raw_entry is Dictionary):
+			continue
+		var entry := raw_entry as Dictionary
+		if int(entry.get("day", -1)) != cur_day or StudentScheduleServiceScript.normalize_session(str(entry.get("session", ""))) != cur_tod:
+			continue
+		if str(entry.get("status", "")).strip_edges().to_upper() != "EN_ROUTE":
+			continue
+		var rem: float = maxf(0.0, float(entry.get("remaining_seconds", 0.0)) - delta)
+		entry["remaining_seconds"] = rem
+		if rem <= 0.0:
+			entry["status"] = "ARRIVED"
+			var sid: String = str(entry.get("student_id", ""))
+			var sname: String = str(_catalog.get_student_profile(sid, mod_loader).get("student_name", sid.capitalize()))
+			newly_arrived_names.append(sname)
+		else:
+			any_en_route = true
+
+	if not newly_arrived_names.is_empty():
+		var audio_mgr: Node = get_node_or_null("/root/AudioManager")
+		if _is_office_zone_ctx(mod_loader):
+			if _is_dialogue_overlay_open():
+				_pending_shift_refresh = true
+				_pending_shift_reason = "INVITE"
+				for nm in newly_arrived_names:
+					if not _pending_arrived_names.has(nm):
+						_pending_arrived_names.append(nm)
+			else:
+				refresh_office_visitors()
+				var arrived_msg: String = "✦ %s đã đến Văn phòng Schale!" % ", ".join(newly_arrived_names)
+				last_shift_notification = arrived_msg
+				if hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+					hud.call(&"show_notification", arrived_msg, 3.8)
+				if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
+					audio_mgr.call(&"play_sfx", "momotalk")
+		if phone_os != null and is_instance_valid(phone_os):
+			phone_os.refresh_live_panels()
+		_last_invite_ui_tick = 0.0
+	elif any_en_route:
+		_last_invite_ui_tick += delta
+		if _last_invite_ui_tick >= 0.4:
+			_last_invite_ui_tick = 0.0
+			if phone_os != null and is_instance_valid(phone_os) and phone_os.is_open and phone_os.active_tab == "CONTACTS" and phone_os.has_method(&"refresh_invite_status_ui"):
+				phone_os.call(&"refresh_invite_status_ui")
 
 func get_spawned_visitors() -> Array[Node]:
 	var alive: Array[Node] = []
@@ -1494,6 +1741,10 @@ func _on_student_npc_interacted(npc: Node) -> void:
 func _on_overlay_state_changed(_student_id: String) -> void:
 	if interaction_overlay == null or not bool(interaction_overlay.get(&"is_open")):
 		_exit_inworld_camera(false)
+		if _pending_shift_refresh and not _is_dialogue_overlay_open():
+			var dcm_ov: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+			var tod_ov: String = str(dcm_ov.call(&"get_time_of_day")) if (dcm_ov != null and dcm_ov.has_method(&"get_time_of_day")) else "MORNING"
+			_execute_shift_refresh(tod_ov, true)
 	_sync_mouse_mode()
 	if phone_os != null and is_instance_valid(phone_os):
 		phone_os.refresh_live_panels()
@@ -1565,9 +1816,42 @@ func _on_phone_skin_changed(student_id: String, skin_id: String) -> void:
 
 func _on_phone_invite_office_requested(student_id: String) -> void:
 	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
-	if save_mgr != null and save_mgr.has_method(&"invite_student_to_office"):
-		save_mgr.call(&"invite_student_to_office", student_id)
-	refresh_office_visitors()
+	var dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	var mod_loader: Node = get_node_or_null("/root/ModLoader") if is_inside_tree() else null
+	if save_mgr == null:
+		return
+	var cur_day: int = maxi(1, int(dcm.get(&"current_day"))) if (dcm != null and &"current_day" in dcm) else 1
+	var cur_tod: String = str(dcm.call(&"get_time_of_day")) if (dcm != null and dcm.has_method(&"get_time_of_day")) else "MORNING"
+	var sched_ctx: Dictionary = {
+		"save_manager": save_mgr,
+		"mod_loader": mod_loader,
+		"catalog": _catalog,
+		"current_day": cur_day,
+	}
+	var res: Dictionary = _schedule_service.submit_office_invite(student_id, cur_day, cur_tod, sched_ctx, invite_arrival_delay_override)
+	if not bool(res.get("ok", false)):
+		if str(res.get("reason", "")) == "DAILY_LIMIT_REACHED":
+			show_portal_notice("⚠ Đã hết lượt mời MomoTalk hôm nay (tối đa 2/ngày).")
+		if phone_os != null and is_instance_valid(phone_os):
+			phone_os.refresh_live_panels()
+		return
+
+	var clean_sid: String = str(res.get("student_id", student_id))
+	var sname: String = str(_catalog.get_student_profile(clean_sid, mod_loader).get("student_name", clean_sid.capitalize()))
+	var inv_status: String = str(res.get("status", "EN_ROUTE"))
+	if inv_status == "ARRIVED":
+		if _is_office_zone_ctx(mod_loader) or _get_active_visitor_ids().has(clean_sid):
+			refresh_office_visitors()
+		var arrived_msg: String = "✦ %s đã đến Văn phòng Schale!" % sname
+		last_shift_notification = arrived_msg
+		if hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+			hud.call(&"show_notification", arrived_msg, 3.8)
+	else:
+		if not _is_office_zone_ctx(mod_loader):
+			refresh_office_visitors()
+		if _is_office_zone_ctx(mod_loader) and hud != null and is_instance_valid(hud) and hud.has_method(&"show_notification"):
+			hud.call(&"show_notification", "✉ Đã gửi lời mời tới %s — sẽ có mặt sau ~10 giây." % sname, 3.6)
+
 	if phone_os != null and is_instance_valid(phone_os):
 		phone_os.refresh_live_panels()
 
@@ -1958,6 +2242,10 @@ func _on_clerk_interacted(clerk: Node) -> void:
 func _on_clerk_overlay_state_changed() -> void:
 	if clerk_interaction_overlay == null or not is_instance_valid(clerk_interaction_overlay) or not bool(clerk_interaction_overlay.get(&"is_open")):
 		_exit_inworld_camera(false)
+		if _pending_shift_refresh and not _is_dialogue_overlay_open():
+			var dcm_cl: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+			var tod_cl: String = str(dcm_cl.call(&"get_time_of_day")) if (dcm_cl != null and dcm_cl.has_method(&"get_time_of_day")) else "MORNING"
+			_execute_shift_refresh(tod_cl, true)
 	_sync_mouse_mode()
 
 func _on_clerk_shop_requested() -> void:
@@ -2011,7 +2299,9 @@ func _on_rest_sleep_next_day_requested() -> void:
 		rest_sofa_overlay.call(&"close_rest_menu")
 	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 	if dcm != null and dcm.has_method(&"advance_day"):
+		_suppress_missed_shift_once = true
 		dcm.call(&"advance_day")
+		_suppress_missed_shift_once = false
 	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
 		audio_mgr.call(&"play_sfx", "sleep_chime")
@@ -2024,7 +2314,9 @@ func _on_rest_nap_requested(hours: float) -> void:
 		rest_sofa_overlay.call(&"close_rest_menu")
 	var dcm := get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
 	if dcm != null and dcm.has_method(&"advance_time"):
+		_suppress_missed_shift_once = true
 		dcm.call(&"advance_time", hours)
+		_suppress_missed_shift_once = false
 	var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if audio_mgr != null and audio_mgr.has_method(&"play_sfx"):
 		audio_mgr.call(&"play_sfx", "sleep_chime")
@@ -2101,13 +2393,20 @@ func _apply_graphics_settings_to_hub(settings_override: Node = null) -> void:
 				if actor != null and is_instance_valid(actor) and (actor as Object).has_method(&"refresh_visual_settings"):
 					(actor as Object).call(&"refresh_visual_settings", sm)
 
-func _on_day_advanced(_new_day: int, fatigue_penalty: bool) -> void:
+func _on_day_advanced(new_day: int, fatigue_penalty: bool) -> void:
 	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr != null and &"is_deserializing" in save_mgr and bool(save_mgr.get(&"is_deserializing")):
+		return
 	if save_mgr != null and save_mgr.has_method(&"clear_invited_office_students"):
 		save_mgr.call(&"clear_invited_office_students")
-	refresh_office_visitors()
+	var dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	var cur_tod: String = str(dcm.call(&"get_time_of_day")) if (dcm != null and dcm.has_method(&"get_time_of_day")) else "MORNING"
+	var suppress_missed: bool = fatigue_penalty or _suppress_missed_shift_once
+	sync_schedule_clock(new_day, cur_tod, suppress_missed, true)
 	_refresh_daily_pickups()
 	_sync_lighting_and_clock(false)
+	if phone_os != null and is_instance_valid(phone_os):
+		phone_os.refresh_live_panels()
 	if fatigue_penalty:
 		if hud != null and hud.has_method(&"show_notification"):
 			hud.call(&"show_notification", "⚠ Giới nghiêm 03:00 AM! Arona đã ép Sensei đi ngủ — dậy lúc 10:30 AM (70%% AP)", 5.0)
@@ -2120,11 +2419,22 @@ func _on_time_changed(current_hour: float, time_of_day: String) -> void:
 		lighting_controller.apply_time_of_day(time_of_day, false)
 	if hud != null and hud.has_method(&"update_clock"):
 		hud.call(&"update_clock", current_hour, time_of_day)
+	var save_mgr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr != null and &"is_deserializing" in save_mgr and bool(save_mgr.get(&"is_deserializing")):
+		return
+	var dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	var cur_day: int = maxi(1, int(dcm.get(&"current_day"))) if (dcm != null and &"current_day" in dcm) else 1
+	sync_schedule_clock(cur_day, time_of_day, _suppress_missed_shift_once, true)
 
 func _on_save_game_loaded(_slot: int) -> void:
 	if decoration_controller != null and is_instance_valid(decoration_controller):
 		decoration_controller.rebuild_from_save()
 	_sync_lighting_and_clock(true)
+	var load_dcm: Node = get_node_or_null("/root/DayCycleManager") if is_inside_tree() else null
+	if load_dcm != null and not _resolve_effective_zone_id().is_empty():
+		var lday: int = maxi(1, int(load_dcm.get(&"current_day")))
+		var ltod: String = str(load_dcm.call(&"get_time_of_day")) if load_dcm.has_method(&"get_time_of_day") else "MORNING"
+		sync_schedule_clock(lday, ltod, false, false)
 	refresh_office_visitors()
 	_refresh_daily_pickups()
 

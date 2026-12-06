@@ -281,28 +281,49 @@ func _run_tests() -> void:
 	_cleanup_node(office)
 	await _flush_frames(1)
 
-	# 3c. Abydos zone cap (Settings=8 capped to 5) + data-driven unlock_students_on_visit
+	# 3c. Abydos zone cap (Settings=8 capped to 5) + single-location schedule + unlock_students_on_visit
 	save_mgr.call(&"reset_to_new_game")
 	settings_mgr.call(&"apply_max_active_students", 8)
+	var sched_svc: Variant = preload("res://scripts/hub/StudentScheduleService.gd").new()
 	var abydos_packed := load("res://scenes/hub/zones/abydos_academy.tscn") as PackedScene
 	var abydos := abydos_packed.instantiate()
 	root.add_child(abydos)
 	await _flush_frames(1)
+	var exp_abydos: Array = sched_svc.get_zone_students("abydos_academy", 1, "MORNING", {"save_manager": save_mgr}).get("all_present", [])
+	var exp_office: Array = sched_svc.get_zone_students("SCHALE_OFFICE", 1, "MORNING", {"save_manager": save_mgr}).get("all_present", [])
+	var abydos_ids_live: Array = abydos.call(&"_get_active_visitor_ids")
+	var no_overlap_abydos: bool = true
+	for aid in abydos_ids_live:
+		if exp_office.has(aid):
+			no_overlap_abydos = false
+			break
 	if not check(
 		abydos.visitor_spawner.max_active_students == 5
-		and abydos.get_spawned_visitors().size() == 4
+		and exp_abydos.size() >= 3
+		and abydos.get_spawned_visitors().size() == mini(exp_abydos.size(), 5)
+		and no_overlap_abydos
 		and bool(save_mgr.call(&"is_hub_student_unlocked", "nonomi"))
 		and bool(save_mgr.call(&"is_hub_student_unlocked", "ayane")),
-		"Abydos must cap VisitorSpawner at max_active_students_cap=5 even when Settings=8, spawn 4 at default comfort=900, and unlock Nonomi/Ayane via data"
+		"Abydos must cap VisitorSpawner at max_active_students_cap=5, exclude students scheduled at SCHALE_OFFICE, and unlock Nonomi/Ayane via data"
 	):
 		_cleanup_node(abydos); _cleanup_node(ml); return
-	abydos.call(&"refresh_office_visitors", -1, 1500)
+	for sid_ab in ["hoshino", "shiroko", "serika", "nonomi", "ayane"]:
+		save_mgr.call(&"add_schedule_event", {
+			"event_id": "test_abydos_full_%s" % sid_ab,
+			"student_id": sid_ab,
+			"target_location": "abydos_academy",
+			"start_day": 1,
+			"end_day": 1,
+			"sessions": ["MORNING"],
+		})
+	abydos.call(&"refresh_office_visitors")
 	if not check(
 		abydos.visitor_spawner.max_active_students == 5
 		and abydos.get_spawned_visitors().size() == 5,
-		"Abydos with comfort=1500 and Settings=8 must spawn all 5 Abydos students under zone cap=5"
+		"Abydos with all 5 Abydos students present and Settings=8 must spawn all 5 under zone cap=5"
 	):
 		_cleanup_node(abydos); _cleanup_node(ml); return
+	save_mgr.call(&"clear_schedule_events")
 	_cleanup_node(abydos)
 	await _flush_frames(1)
 

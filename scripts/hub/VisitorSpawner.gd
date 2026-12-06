@@ -70,3 +70,38 @@ func calculate_daily_visitors(
 		"overflow_queue": overflow_queue,
 		"bonus_gift_multiplier": bonus_gift_multiplier,
 	}
+
+## Schedule-driven priority capping: invited_arrived > event_locked > frequent > scheduled > home_default.
+func apply_schedule_cap(zone_students: Dictionary) -> Dictionary:
+	var cap: int = maxi(1, max_active_students)
+	var active_spawns: Array[String] = []
+	var overflow_queue: Array[String] = []
+	var seen: Dictionary = {}
+
+	var ordered_buckets: Array[String] = [
+		"invited_arrived",
+		"event_locked",
+		"frequent",
+		"scheduled",
+		"home_default",
+		"all_present",
+	]
+	for bucket_key in ordered_buckets:
+		var arr_var: Variant = zone_students.get(bucket_key, [])
+		if not (arr_var is Array):
+			continue
+		for raw_sid in (arr_var as Array):
+			var sid: String = str(raw_sid).strip_edges().to_lower()
+			if sid.is_empty() or seen.has(sid):
+				continue
+			seen[sid] = true
+			if active_spawns.size() < cap:
+				active_spawns.append(sid)
+			else:
+				overflow_queue.append(sid)
+
+	return {
+		"active_spawns": active_spawns,
+		"overflow_queue": overflow_queue,
+		"bonus_gift_multiplier": 1.0,
+	}
