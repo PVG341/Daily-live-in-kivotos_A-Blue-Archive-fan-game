@@ -116,8 +116,19 @@ func _get_or_snapshot_weekly_pool(week_index: int, ctx: Dictionary) -> Array[Str
 
 func _collect_frequent_visitors(ctx: Dictionary) -> Dictionary:
 	var r := _resolve_ctx(ctx)
+	var save_mgr: Object = r["save_manager"]
 	var mod_loader: Node = r["mod_loader"]
 	var frequent: Dictionary = {}
+
+	# Built-in default: Yuuka becomes a frequent morning/afternoon office visitor once unlocked
+	if save_mgr != null and &"unlocked_hub_students" in save_mgr:
+		var unl_var: Variant = save_mgr.get(&"unlocked_hub_students")
+		if unl_var is Array:
+			for raw_uid in (unl_var as Array):
+				if str(raw_uid).strip_edges().to_lower() == "yuuka":
+					frequent["yuuka"] = ["MORNING", "AFTERNOON"]
+					break
+
 	if mod_loader != null and &"loaded_student_extras" in mod_loader:
 		var extras_var: Variant = mod_loader.get(&"loaded_student_extras")
 		if extras_var is Dictionary:
@@ -126,17 +137,22 @@ func _collect_frequent_visitors(ctx: Dictionary) -> Dictionary:
 				if sid.is_empty() or sid == "arona" or sid == "plana":
 					continue
 				var ex_var: Variant = (extras_var as Dictionary)[raw_sid]
-				if ex_var is Dictionary and bool((ex_var as Dictionary).get("frequent_office_visitor", false)):
-					var ses_list: Array[String] = DAYTIME_SESSIONS.duplicate()
-					if (ex_var as Dictionary).has("frequent_sessions") and (ex_var as Dictionary)["frequent_sessions"] is Array:
-						var custom_ses: Array[String] = []
-						for rs in ((ex_var as Dictionary)["frequent_sessions"] as Array):
-							var cs: String = normalize_session(str(rs))
-							if not custom_ses.has(cs):
-								custom_ses.append(cs)
-						if not custom_ses.is_empty():
-							ses_list = custom_ses
-					frequent[sid] = ses_list
+				if ex_var is Dictionary:
+					var ex_dict := ex_var as Dictionary
+					if ex_dict.has("frequent_office_visitor"):
+						if not bool(ex_dict["frequent_office_visitor"]):
+							frequent.erase(sid)
+						else:
+							var ses_list: Array[String] = DAYTIME_SESSIONS.duplicate()
+							if ex_dict.has("frequent_sessions") and ex_dict["frequent_sessions"] is Array:
+								var custom_ses: Array[String] = []
+								for rs in (ex_dict["frequent_sessions"] as Array):
+									var cs: String = normalize_session(str(rs))
+									if not custom_ses.has(cs):
+										custom_ses.append(cs)
+								if not custom_ses.is_empty():
+									ses_list = custom_ses
+							frequent[sid] = ses_list
 
 	if mod_loader != null and mod_loader.has_method(&"get_loaded_schedule_rules"):
 		var rules_var: Variant = mod_loader.call(&"get_loaded_schedule_rules")
@@ -150,8 +166,12 @@ func _collect_frequent_visitors(ctx: Dictionary) -> Dictionary:
 				var sid: String = str(rule.get("student_id", "")).strip_edges().to_lower()
 				if sid.is_empty() or sid == "arona" or sid == "plana":
 					continue
+				if not bool(rule.get("enabled", true)):
+					frequent.erase(sid)
+					continue
+				var should_override: bool = bool(rule.get("override_sessions", false))
 				var merged: Array[String] = []
-				if frequent.has(sid) and frequent[sid] is Array:
+				if not should_override and frequent.has(sid) and frequent[sid] is Array:
 					for prev_s in (frequent[sid] as Array):
 						merged.append(str(prev_s))
 				var ses_var: Variant = rule.get("sessions", DAYTIME_SESSIONS)

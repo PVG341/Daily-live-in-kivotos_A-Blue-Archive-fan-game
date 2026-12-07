@@ -60,6 +60,26 @@ const STUDENT_SKIN_GLB_MAP: Dictionary = {
 		"casual": "Ayane (Swimsuit).glb",
 		"tactical": "Ayane.glb",
 	},
+	"yuuka": {
+		"default": "Yuuka.glb",
+		"casual": "Yuuka (Sportswear).glb",
+		"tactical": "Yuuka (Pajama).glb",
+	},
+	"kazusa": {
+		"default": "Kazusa.glb",
+		"casual": "Kazusa (Band).glb",
+		"tactical": "Kazusa.glb",
+	},
+	"hina": {
+		"default": "Hina.glb",
+		"casual": "Hina (Swimsuit).glb",
+		"tactical": "Hina (Dress).glb",
+	},
+	"haruna": {
+		"default": "Haruna.glb",
+		"casual": "Haruna (Sportswear).glb",
+		"tactical": "Haruna (New Year).glb",
+	},
 	"arona": {
 		"default": "Arona.glb",
 		"casual": "Arona.glb",

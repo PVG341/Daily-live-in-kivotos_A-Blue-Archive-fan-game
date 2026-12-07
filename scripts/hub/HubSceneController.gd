@@ -76,6 +76,7 @@ var abydos_taskboard_station: InteractableBase = null
 var current_zone_id: String = ""
 var _zone_def: Dictionary = {}
 var _connected_stations: Array[Node] = []
+var _connected_clerks: Array[Node] = []
 var _connected_portals: Array[Node] = []
 var _pending_portal_curfew_key: String = ""
 var visitor_spawner := VisitorSpawnerScript.new()
@@ -2385,10 +2386,11 @@ func perform_fast_travel(
 func _on_phone_fast_travel_spawn_requested(zone_id: String, spawn_point_id: String) -> void:
 	perform_fast_travel(zone_id, spawn_point_id)
 
-func _on_station_activated(station_type: String, _station: Node) -> void:
+func _on_station_activated(station_type: String, station: Node) -> void:
 	if _is_blocking_modal_open():
 		return
 	_ensure_phase3c_overlays()
+	var payload: String = str(station.get(&"payload_id")).strip_edges() if (station != null and typeof(station) == TYPE_OBJECT and is_instance_valid(station) and &"payload_id" in station) else ""
 	match station_type:
 		"BUS_STOP":
 			if phone_os != null:
@@ -2398,12 +2400,26 @@ func _on_station_activated(station_type: String, _station: Node) -> void:
 				if phone_os.has_method(&"select_mission"):
 					phone_os.call(&"select_mission", "abydos_desert_defense")
 				phone_os.open_tab("MISSIONS")
+		"DISTRICT_TASKBOARD":
+			if phone_os != null:
+				if not payload.is_empty() and phone_os.has_method(&"select_mission"):
+					phone_os.call(&"select_mission", payload)
+				phone_os.open_tab("MISSIONS")
 		"ANGEL24_SHOP":
 			if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
-				supply_shop_overlay.call(&"open_shop")
+				supply_shop_overlay.call(&"open_shop", null, payload if not payload.is_empty() else "angel24")
+		"DISTRICT_SHOP":
+			if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
+				supply_shop_overlay.call(&"open_shop", null, payload if not payload.is_empty() else "angel24")
 		"SHIBA_RAMEN_CLERK":
 			if ramen_shop_overlay != null and ramen_shop_overlay.has_method(&"open_shop"):
 				ramen_shop_overlay.call(&"open_shop")
+		"DISTRICT_DINING":
+			if ramen_shop_overlay != null:
+				if ramen_shop_overlay.has_method(&"open_venue"):
+					ramen_shop_overlay.call(&"open_venue", payload if not payload.is_empty() else "shiba_ramen")
+				elif ramen_shop_overlay.has_method(&"open_shop"):
+					ramen_shop_overlay.call(&"open_shop")
 		"CRAFTING_MACHINE":
 			if furniture_crafting_overlay != null and furniture_crafting_overlay.has_method(&"open_crafting"):
 				furniture_crafting_overlay.call(&"open_crafting")
@@ -2494,14 +2510,26 @@ func _on_clerk_shop_requested() -> void:
 	_exit_inworld_camera(true)
 	_ensure_phase3c_overlays()
 	var ctype: String = "ANGEL24_CLERK"
-	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay) and &"last_clerk_type" in clerk_interaction_overlay:
-		ctype = str(clerk_interaction_overlay.get(&"last_clerk_type"))
-	if ctype == "SHIBA_RAMEN_CLERK":
-		if ramen_shop_overlay != null and ramen_shop_overlay.has_method(&"open_shop"):
-			ramen_shop_overlay.call(&"open_shop")
+	var cmode: String = "SHOP"
+	var sid_or_vid: String = ""
+	if clerk_interaction_overlay != null and is_instance_valid(clerk_interaction_overlay):
+		if &"last_clerk_type" in clerk_interaction_overlay:
+			ctype = str(clerk_interaction_overlay.get(&"last_clerk_type"))
+		if &"last_clerk_mode" in clerk_interaction_overlay:
+			cmode = str(clerk_interaction_overlay.get(&"last_clerk_mode")).strip_edges().to_upper()
+		if &"last_shop_or_venue_id" in clerk_interaction_overlay:
+			sid_or_vid = str(clerk_interaction_overlay.get(&"last_shop_or_venue_id")).strip_edges().to_lower()
+	if cmode == "DINING" or ctype == "SHIBA_RAMEN_CLERK":
+		var target_venue: String = sid_or_vid if not sid_or_vid.is_empty() else "shiba_ramen"
+		if ramen_shop_overlay != null:
+			if ramen_shop_overlay.has_method(&"open_venue"):
+				ramen_shop_overlay.call(&"open_venue", target_venue)
+			elif ramen_shop_overlay.has_method(&"open_shop"):
+				ramen_shop_overlay.call(&"open_shop")
 	else:
+		var target_shop: String = sid_or_vid if not sid_or_vid.is_empty() else "angel24"
 		if supply_shop_overlay != null and supply_shop_overlay.has_method(&"open_shop"):
-			supply_shop_overlay.call(&"open_shop")
+			supply_shop_overlay.call(&"open_shop", null, target_shop)
 	_sync_mouse_mode()
 
 func _on_ramen_meal_eaten(_companion_id: String, _ap_restored: int, _bond_exp_gained: int) -> void:
@@ -2635,6 +2663,9 @@ func _apply_graphics_settings_to_hub(settings_override: Node = null) -> void:
 		angel24_clerk.call(&"refresh_visual_settings", sm)
 	if shiba_clerk != null and is_instance_valid(shiba_clerk) and shiba_clerk.has_method(&"refresh_visual_settings"):
 		shiba_clerk.call(&"refresh_visual_settings", sm)
+	for clerk in _connected_clerks:
+		if clerk != null and is_instance_valid(clerk) and clerk.has_method(&"refresh_visual_settings"):
+			clerk.call(&"refresh_visual_settings", sm)
 	if shittim_chest != null and is_instance_valid(shittim_chest):
 		for actor_key in [&"arona_npc", &"plana_npc"]:
 			if actor_key in shittim_chest:
@@ -2739,6 +2770,7 @@ func _connect_signals() -> void:
 		if not mission_terminal.is_connected(&"terminal_activated", _on_mission_terminal_activated):
 			mission_terminal.connect(&"terminal_activated", _on_mission_terminal_activated)
 	_connected_stations.clear()
+	_connected_clerks.clear()
 	_connected_portals.clear()
 	var shittim_root: Node = shittim_chest.loaded_space_instance if (shittim_chest != null and is_instance_valid(shittim_chest)) else null
 	var disc_stack: Array[Node] = [self]
@@ -2746,7 +2778,12 @@ func _connect_signals() -> void:
 		var cur: Node = disc_stack.pop_back()
 		if shittim_root != null and cur == shittim_root:
 			continue
-		if is_instance_of(cur, HubStationInteractableScript) and cur != angel24_clerk and cur != shiba_clerk:
+		if cur.has_signal(&"clerk_interacted") and cur != angel24_clerk and cur != shiba_clerk:
+			if not cur.is_connected(&"clerk_interacted", _on_clerk_interacted):
+				cur.connect(&"clerk_interacted", _on_clerk_interacted)
+			if not _connected_clerks.has(cur):
+				_connected_clerks.append(cur)
+		elif is_instance_of(cur, HubStationInteractableScript) and cur != angel24_clerk and cur != shiba_clerk:
 			if cur.has_signal(&"station_activated") and not cur.is_connected(&"station_activated", _on_station_activated):
 				cur.connect(&"station_activated", _on_station_activated)
 			_connected_stations.append(cur)
@@ -2952,6 +2989,11 @@ func _disconnect_signals() -> void:
 		if st != null and is_instance_valid(st) and st != angel24_clerk and st != shiba_clerk and st.has_signal(&"station_activated"):
 			if st.is_connected(&"station_activated", _on_station_activated):
 				st.disconnect(&"station_activated", _on_station_activated)
+	for clerk in _connected_clerks:
+		if clerk != null and typeof(clerk) == TYPE_OBJECT and is_instance_valid(clerk) and clerk.has_signal(&"clerk_interacted"):
+			if clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
+				clerk.disconnect(&"clerk_interacted", _on_clerk_interacted)
+	_connected_clerks.clear()
 	if angel24_clerk != null and is_instance_valid(angel24_clerk) and angel24_clerk.has_signal(&"clerk_interacted"):
 		if angel24_clerk.is_connected(&"clerk_interacted", _on_clerk_interacted):
 			angel24_clerk.disconnect(&"clerk_interacted", _on_clerk_interacted)

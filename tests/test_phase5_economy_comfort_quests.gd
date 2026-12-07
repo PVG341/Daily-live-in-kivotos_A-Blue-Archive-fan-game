@@ -272,9 +272,9 @@ func _run_tests() -> void:
 		and int(dcm.get(&"current_ap")) == 85
 		and is_equal_approx(float(dcm.get(&"current_hour")), 8.0)
 		and is_equal_approx(float(save_mgr.get(&"weekly_work_hours")), 1.0)
-		and int(save_mgr.get(&"credits")) == 450
+		and int(save_mgr.get(&"credits")) == 700
 		and (save_mgr.get(&"inventory") as Array) == inv_snap_before,
-		"short_shift at Comfort 500 must spend 15 AP, +1.0h, grant +450 Cr, +1.0 weekly hours and 0 materials"
+		"short_shift at Comfort 500 must spend 15 AP, +1.0h, grant +700 Cr, +1.0 weekly hours and 0 materials"
 	):
 		_cleanup_node(building)
 		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, orig_saved_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_ml_root)
@@ -287,9 +287,9 @@ func _run_tests() -> void:
 		and int(dcm.get(&"current_ap")) == 55
 		and is_equal_approx(float(dcm.get(&"current_hour")), 10.5)
 		and is_equal_approx(float(save_mgr.get(&"weekly_work_hours")), 3.5)
-		and int(save_mgr.get(&"credits")) == 2025
+		and int(save_mgr.get(&"credits")) == 2950
 		and (save_mgr.get(&"inventory") as Array) == inv_snap_before,
-		"long_shift at Comfort 2000 must grant +1575 Cr (1050 * 1.5), +2.5h and 0 materials"
+		"long_shift at Comfort 2000 must grant +2250 Cr (1500 * 1.5), +2.5h and 0 materials"
 	):
 		_cleanup_node(building)
 		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, orig_saved_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_ml_root)
@@ -298,7 +298,7 @@ func _run_tests() -> void:
 	# Curfew 2-click guard check on SenseiWorkOverlay
 	dcm.set(&"current_hour", 1.5)
 	var cw1: Dictionary = work_ov.call(&"trigger_work_shift", "long_shift") as Dictionary
-	if not check(not bool(cw1.get("ok", true)) and bool(cw1.get("curfew_warning", false)) and int(save_mgr.get(&"credits")) == 2025, "First shift click near 03:00 AM curfew must warn without spending AP/credits"):
+	if not check(not bool(cw1.get("ok", true)) and bool(cw1.get("curfew_warning", false)) and int(save_mgr.get(&"credits")) == 2950, "First shift click near 03:00 AM curfew must warn without spending AP/credits"):
 		_cleanup_node(building)
 		_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, orig_saved_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_ml_root)
 		return

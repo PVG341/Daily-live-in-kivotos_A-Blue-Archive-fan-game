@@ -1,0 +1,483 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hub/HubSceneController.gd" id="1_hub_ctrl"]
+[ext_resource type="PackedScene" path="res://scenes/hub/player_sensei.tscn" id="2_sensei"]
+[ext_resource type="Script" path="res://scripts/hub/ShittimChestSpaceManager.gd" id="3_shittim"]
+[ext_resource type="Script" path="res://scripts/hub/InteractiveDoor.gd" id="4_door"]
+[ext_resource type="Script" path="res://scripts/hub/FloorVisibilityZone.gd" id="5_vis_zone"]
+[ext_resource type="Script" path="res://scripts/hub/HubStationInteractable.gd" id="6_station"]
+[ext_resource type="Script" path="res://scripts/hub/DistrictClerkNPC.gd" id="7_clerk"]
+[ext_resource type="Script" path="res://scripts/hub/DailyPickupItem.gd" id="8_pickup"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="9_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/phone_os.tscn" id="10_phone"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="11_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="12_settings"]
+[ext_resource type="PackedScene" path="res://scenes/ui/mod_manager_menu.tscn" id="13_mods"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_gehenna"]
+sky_top_color = Color(0.28, 0.10, 0.14, 1)
+sky_horizon_color = Color(0.76, 0.42, 0.34, 1)
+ground_bottom_color = Color(0.18, 0.14, 0.16, 1)
+ground_horizon_color = Color(0.56, 0.28, 0.24, 1)
+
+[sub_resource type="Sky" id="Sky_gehenna"]
+sky_material = SubResource("ProceduralSkyMaterial_gehenna")
+
+[sub_resource type="Environment" id="Environment_gehenna"]
+background_mode = 2
+sky = SubResource("Sky_gehenna")
+ambient_light_source = 3
+ambient_light_energy = 0.72
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_charcoal_brick"]
+albedo_color = Color(0.22, 0.20, 0.24, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_asphalt"]
+albedo_color = Color(0.14, 0.14, 0.18, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_crimson_gehenna"]
+albedo_color = Color(0.78, 0.16, 0.18, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hot_orange"]
+albedo_color = Color(0.92, 0.42, 0.14, 1)
+emission_enabled = true
+emission = Color(0.86, 0.34, 0.10, 1)
+emission_energy_multiplier = 0.45
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dark_wood"]
+albedo_color = Color(0.36, 0.18, 0.14, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_warm_concrete"]
+albedo_color = Color(0.34, 0.30, 0.32, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bus_stop"]
+size = Vector3(2.8, 2.2, 2.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_taskboard"]
+size = Vector3(2.6, 2.2, 1.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sofa"]
+size = Vector3(2.4, 1.5, 1.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_door_trigger"]
+size = Vector3(4.2, 3.0, 4.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_vis_zone"]
+size = Vector3(19.5, 4.5, 13.5)
+
+[node name="GehennaDistrict" type="Node3D"]
+script = ExtResource("1_hub_ctrl")
+hud_path = NodePath("UIContainer/HUD")
+sensei_path = NodePath("Sensei")
+phone_os_path = NodePath("UIContainer/PhoneOS")
+pause_menu_path = NodePath("UIContainer/PauseMenu")
+settings_menu_path = NodePath("UIContainer/SettingsMenu")
+mod_manager_path = NodePath("UIContainer/ModManagerMenu")
+shittim_chest_path = NodePath("ShittimChestSpaceManager")
+zone_id_override = "gehenna_district"
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_gehenna")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, 0.353553, -0.353553, 0, 0.707107, 0.707107, 0.5, -0.612372, 0.612372, 0, 14, 6)
+light_color = Color(1, 0.88, 0.80, 1)
+light_energy = 1.18
+shadow_enabled = true
+
+[node name="GehennaPlaza" type="Node3D" parent="."]
+
+[node name="BrickPlazaFloor" type="CSGBox3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 2)
+use_collision = true
+size = Vector3(46, 0.3, 46)
+material = SubResource("StandardMaterial3D_charcoal_brick")
+
+[node name="GehennaRoad" type="CSGBox3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 18.5)
+use_collision = true
+size = Vector3(46, 0.04, 6)
+material = SubResource("StandardMaterial3D_asphalt")
+
+[node name="CrimsonPromenade" type="CSGBox3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 14)
+use_collision = true
+size = Vector3(42, 0.08, 3)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="PlazaWalkway" type="CSGBox3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 4)
+use_collision = true
+size = Vector3(4.5, 0.04, 17)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="PandemoniumBastion_W" type="CSGBox3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17.5, 2.8, 2)
+use_collision = true
+size = Vector3(3.4, 5.6, 6.0)
+material = SubResource("StandardMaterial3D_warm_concrete")
+
+[node name="PandemoniumBastion_E" type="CSGBox3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.5, 2.8, 2)
+use_collision = true
+size = Vector3(3.4, 5.6, 6.0)
+material = SubResource("StandardMaterial3D_warm_concrete")
+
+[node name="BusStopShelter" type="Node3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0, 14.8)
+
+[node name="Canopy" type="CSGBox3D" parent="GehennaPlaza/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 0)
+use_collision = true
+size = Vector3(3.6, 0.16, 1.8)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="PillarL" type="CSGBox3D" parent="GehennaPlaza/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1.35, -0.6)
+use_collision = true
+size = Vector3(0.16, 2.7, 0.16)
+material = SubResource("StandardMaterial3D_asphalt")
+
+[node name="PillarR" type="CSGBox3D" parent="GehennaPlaza/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.35, -0.6)
+use_collision = true
+size = Vector3(0.16, 2.7, 0.16)
+material = SubResource("StandardMaterial3D_asphalt")
+
+[node name="Bench" type="CSGBox3D" parent="GehennaPlaza/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, -0.35)
+use_collision = true
+size = Vector3(2.2, 0.4, 0.6)
+material = SubResource("StandardMaterial3D_dark_wood")
+
+[node name="BusSignLabel" type="Label3D" parent="GehennaPlaza/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.15, 0.85)
+text = "🚌 TRẠM XE BUÝT GEHENNA"
+font_size = 34
+modulate = Color(1, 0.88, 0.82, 1)
+outline_modulate = Color(0.26, 0.06, 0.06, 1)
+
+[node name="GehennaBusStopStation" type="Area3D" parent="GehennaPlaza/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0.7)
+script = ExtResource("6_station")
+station_type = "BUS_STOP"
+interaction_prompt = "[E] Trạm Xe buýt Gehenna (Mở Bản đồ Kivotos)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GehennaPlaza/BusStopShelter/GehennaBusStopStation"]
+shape = SubResource("BoxShape3D_bus_stop")
+
+[node name="GourmetSpiceStall" type="Node3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.4, 0, 10.6)
+
+[node name="StallFloor" type="CSGBox3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+use_collision = true
+size = Vector3(5.2, 0.08, 3.8)
+material = SubResource("StandardMaterial3D_dark_wood")
+
+[node name="GourmetCounter" type="CSGBox3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 1.1)
+use_collision = true
+size = Vector3(4.2, 1.0, 0.8)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="StallAwning" type="CSGBox3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.3)
+use_collision = true
+size = Vector3(5.0, 0.22, 3.2)
+material = SubResource("StandardMaterial3D_hot_orange")
+
+[node name="StallPostL" type="CSGBox3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 1.4, 1.3)
+use_collision = true
+size = Vector3(0.18, 2.8, 0.18)
+material = SubResource("StandardMaterial3D_asphalt")
+
+[node name="StallPostR" type="CSGBox3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 1.4, 1.3)
+use_collision = true
+size = Vector3(0.18, 2.8, 0.18)
+material = SubResource("StandardMaterial3D_asphalt")
+
+[node name="StallLanternLight" type="OmniLight3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 1.6)
+light_color = Color(1, 0.52, 0.24, 1)
+light_energy = 1.6
+omni_range = 8.0
+
+[node name="GourmetSignLabel" type="Label3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.35, 1.65)
+text = "🌶 QUÁN ẨM THỰC CAY GEHENNA"
+font_size = 36
+modulate = Color(1, 0.88, 0.72, 1)
+outline_modulate = Color(0.28, 0.05, 0.05, 1)
+
+[node name="GehennaGourmetClerkNPC" type="Area3D" parent="GehennaPlaza/GourmetSpiceStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0.1)
+script = ExtResource("7_clerk")
+clerk_id = "gehenna_gourmet_clerk"
+clerk_display_name = "Bếp trưởng Phố Ẩm thực Gehenna"
+header_title = "GEHENNA GOURMET  •  CHỢ GIA VỊ PANDEMONIUM"
+shop_button_text = "🌶 Dùng Mì Cay / Mua Gia vị Gehenna"
+clerk_mode = "DINING"
+shop_or_venue_id = "gehenna_gourmet_stall"
+quest_giver_id = "haruna"
+nameplate_text = "✦ Gehenna Gourmet & Spice ✦"
+primary_color = Color(0.54, 0.12, 0.14, 1)
+accent_color = Color(0.95, 0.34, 0.22, 1)
+halo_color = Color(1, 0.45, 0.24, 1)
+greeting_morning = "Chào buổi sáng Sensei! Quán vừa nổi lửa với công thức ớt Gehenna cay nồng đấy!"
+greeting_afternoon = "Hôm nay CLB Nghiên cứu Ẩm thực vừa ghé thẩm định món Mì Cay đấy Sensei, mời thầy nếm thử!"
+greeting_evening = "Không khí đường phố Gehenna rực lửa thế này mà làm tô mì cay thì quá chuẩn bài Sensei nhỉ!"
+greeting_night = "Quầy gia vị vẫn đỏ lửa phục vụ các tuần tra viên Gehenna và Sensei đây!"
+farewell_line = "Đi cẩn thận nhé Sensei! Khi nào muốn đổi gió cay nồng nhớ ghé Gehenna!"
+
+[node name="GehennaGate" type="Node3D" parent="GehennaPlaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9.2)
+
+[node name="GatePillar_W" type="CSGBox3D" parent="GehennaPlaza/GehennaGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 2.2, 0)
+use_collision = true
+size = Vector3(0.9, 4.4, 0.9)
+material = SubResource("StandardMaterial3D_warm_concrete")
+
+[node name="GatePillar_E" type="CSGBox3D" parent="GehennaPlaza/GehennaGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 2.2, 0)
+use_collision = true
+size = Vector3(0.9, 4.4, 0.9)
+material = SubResource("StandardMaterial3D_warm_concrete")
+
+[node name="GateLintel" type="CSGBox3D" parent="GehennaPlaza/GehennaGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.45, 0)
+use_collision = true
+size = Vector3(7.6, 0.65, 1.1)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="GateLabel" type="Label3D" parent="GehennaPlaza/GehennaGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.75, 0.55)
+text = "✦ QUẬN TỰ TRỊ GEHENNA ✦"
+font_size = 40
+modulate = Color(1, 0.88, 0.82, 1)
+outline_modulate = Color(0.28, 0.06, 0.06, 1)
+
+[node name="DailyPickups" type="Node3D" parent="."]
+
+[node name="Pickup_Spice1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, 7.2)
+script = ExtResource("8_pickup")
+pickup_id = "gehenna_spice_1"
+item_id = "gehenna_hot_spice"
+item_display_name = "Gia vị Cay Gehenna"
+quantity = 1
+accent_color = Color(0.98, 0.34, 0.24, 1)
+
+[node name="Pickup_Steel1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.2, 0, 3.8)
+script = ExtResource("8_pickup")
+pickup_id = "gehenna_steel_1"
+item_id = "steel"
+item_display_name = "Thép Kỹ thuật Gehenna"
+quantity = 2
+accent_color = Color(0.68, 0.72, 0.86, 1)
+
+[node name="Pickup_Wood1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.4, 0, 0.6)
+script = ExtResource("8_pickup")
+pickup_id = "gehenna_wood_1"
+item_id = "wood"
+item_display_name = "Gỗ Nung Pandemonium"
+quantity = 2
+accent_color = Color(0.84, 0.52, 0.24, 1)
+
+[node name="Pickup_Mat1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.8, 0, -2.2)
+script = ExtResource("8_pickup")
+pickup_id = "gehenna_mat_1"
+item_id = "crafting_material"
+item_display_name = "Linh kiện Ủy ban Kỷ luật"
+quantity = 2
+accent_color = Color(0.95, 0.66, 0.28, 1)
+
+[node name="GehennaHQBuilding" type="Node3D" parent="."]
+
+[node name="HQFloor" type="CSGBox3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, -11)
+use_collision = true
+size = Vector3(20, 0.14, 14)
+material = SubResource("StandardMaterial3D_warm_concrete")
+
+[node name="HQBackWall" type="CSGBox3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, -18)
+use_collision = true
+size = Vector3(20, 4.6, 0.3)
+material = SubResource("StandardMaterial3D_charcoal_brick")
+
+[node name="HQWestWall" type="CSGBox3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 2.3, -11)
+use_collision = true
+size = Vector3(0.3, 4.6, 14)
+material = SubResource("StandardMaterial3D_charcoal_brick")
+
+[node name="HQEastWall" type="CSGBox3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 2.3, -11)
+use_collision = true
+size = Vector3(0.3, 4.6, 14)
+material = SubResource("StandardMaterial3D_charcoal_brick")
+
+[node name="HQFrontWall_W" type="CSGBox3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.75, 2.3, -4)
+use_collision = true
+size = Vector3(8.5, 4.6, 0.3)
+material = SubResource("StandardMaterial3D_charcoal_brick")
+
+[node name="HQFrontWall_E" type="CSGBox3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.75, 2.3, -4)
+use_collision = true
+size = Vector3(8.5, 4.6, 0.3)
+material = SubResource("StandardMaterial3D_charcoal_brick")
+
+[node name="HQFrontHeader" type="CSGBox3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.85, -4)
+use_collision = true
+size = Vector3(3.0, 1.5, 0.3)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="GehennaMainDoor" type="Node3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
+
+[node name="DoorLeaf" type="CSGBox3D" parent="GehennaHQBuilding/GehennaMainDoor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+use_collision = true
+size = Vector3(3.0, 3.1, 0.16)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="DoorTrigger" type="Area3D" parent="GehennaHQBuilding/GehennaMainDoor"]
+script = ExtResource("4_door")
+target_door_path = NodePath("../DoorLeaf")
+slide_offset = Vector3(-2.9, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GehennaHQBuilding/GehennaMainDoor/DoorTrigger"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("BoxShape3D_door_trigger")
+
+[node name="HQLight" type="OmniLight3D" parent="GehennaHQBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.1, -11.5)
+light_color = Color(1, 0.86, 0.78, 1)
+light_energy = 1.45
+omni_range = 15.0
+
+[node name="HQVisibilityZone" type="Area3D" parent="GehennaHQBuilding"]
+script = ExtResource("5_vis_zone")
+target_node_paths = Array[NodePath]([NodePath("../HQLight")])
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GehennaHQBuilding/HQVisibilityZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, -11)
+shape = SubResource("BoxShape3D_vis_zone")
+
+[node name="HQInterior" type="Node3D" parent="GehennaHQBuilding"]
+
+[node name="PrefectBriefingTable" type="CSGBox3D" parent="GehennaHQBuilding/HQInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, -11.8)
+use_collision = true
+size = Vector3(4.2, 0.8, 1.8)
+material = SubResource("StandardMaterial3D_dark_wood")
+
+[node name="HQSignLabel" type="Label3D" parent="GehennaHQBuilding/HQInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, -17.7)
+text = "✦ TRỤ SỞ ỦY BAN KỶ LUẬT GEHENNA ✦"
+font_size = 38
+modulate = Color(1, 0.88, 0.82, 1)
+outline_modulate = Color(0.28, 0.06, 0.06, 1)
+
+[node name="TaskboardMesh" type="CSGBox3D" parent="GehennaHQBuilding/HQInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 1.45, -16.8)
+use_collision = true
+size = Vector3(3.2, 1.8, 0.18)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="TaskboardLabel" type="Label3D" parent="GehennaHQBuilding/HQInterior/TaskboardMesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0.12)
+text = "📋 BẢNG ỦY THÁC GEHENNA\nHộ tống Tiệc Ẩm thực"
+font_size = 26
+
+[node name="GehennaTaskboardStation" type="Area3D" parent="GehennaHQBuilding/HQInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 0.8, -15.4)
+script = ExtResource("6_station")
+station_type = "DISTRICT_TASKBOARD"
+payload_id = "gehenna_gourmet_escort"
+interaction_prompt = "[E] Bảng Ủy thác Gehenna (Hộ tống Tiệc Ẩm thực)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GehennaHQBuilding/HQInterior/GehennaTaskboardStation"]
+shape = SubResource("BoxShape3D_taskboard")
+
+[node name="HQSofaMesh" type="CSGBox3D" parent="GehennaHQBuilding/HQInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 0.45, -14.8)
+use_collision = true
+size = Vector3(2.8, 0.9, 1.2)
+material = SubResource("StandardMaterial3D_crimson_gehenna")
+
+[node name="GehennaRestSofaStation" type="Area3D" parent="GehennaHQBuilding/HQInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 0.7, -14.0)
+script = ExtResource("6_station")
+station_type = "REST_SOFA"
+interaction_prompt = "[E] Ghế Nghỉ Ủy ban Gehenna (Nghỉ ngơi / Qua ngày)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GehennaHQBuilding/HQInterior/GehennaRestSofaStation"]
+shape = SubResource("BoxShape3D_sofa")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="Spawn_default" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.1, 17.6)
+
+[node name="Spawn_bus_stop" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.1, 17.6)
+
+[node name="Spawn_gehenna_plaza" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 4.8)
+
+[node name="Spawn_gehenna_gourmet" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.4, 0.1, 13.8)
+
+[node name="Spawn_gehenna_hq" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -9.2)
+
+[node name="VisitorSpots" type="Node3D" parent="."]
+
+[node name="Spot_01" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-2.8, 0, -9.8)
+rotation = Vector3(0, 2.19105, 0)
+
+[node name="Spot_02" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(2.8, 0, -9.8)
+rotation = Vector3(0, -2.19105, 0)
+
+[node name="Spot_03" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.4, 0, -14)
+rotation = Vector3(0, 0.99647, 0)
+
+[node name="Spot_04" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.6, 0, 3.2)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="Spot_05" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(3.6, 0, 3.2)
+rotation = Vector3(0, -1.5708, 0)
+
+[node name="Sensei" parent="." instance=ExtResource("2_sensei")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.1, 17.6)
+
+[node name="ShittimChestSpaceManager" type="Node" parent="."]
+script = ExtResource("3_shittim")
+
+[node name="UIContainer" type="CanvasLayer" parent="."]
+
+[node name="HUD" parent="UIContainer" instance=ExtResource("9_hud")]
+
+[node name="PhoneOS" parent="UIContainer" instance=ExtResource("10_phone")]
+
+[node name="PauseMenu" parent="UIContainer" instance=ExtResource("11_pause")]
+
+[node name="SettingsMenu" parent="UIContainer" instance=ExtResource("12_settings")]
+
+[node name="ModManagerMenu" parent="UIContainer" instance=ExtResource("13_mods")]

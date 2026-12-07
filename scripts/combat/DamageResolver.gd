@@ -30,6 +30,13 @@ func apply_buff_modifiers(base_damage: int, active_buffs: Array) -> int:
 				pct_bonus += buff_value
 			"FLAT_DMG":
 				flat_bonus += buff_value
+		var sec_type: String = String(buff.get("secondary_type", ""))
+		var sec_value: float = float(buff.get("secondary_value", 0.0))
+		match sec_type:
+			"ATK_UP", "DMG_UP":
+				pct_bonus += sec_value
+			"FLAT_DMG":
+				flat_bonus += sec_value
 	var modified: float = float(base_damage) * (1.0 + pct_bonus) + flat_bonus
 	return maxi(1, int(round(modified)))
 

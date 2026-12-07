@@ -12,31 +12,10 @@ const MISSION_CATALOG: Array[Dictionary] = [
 		"difficulty": 1,
 		"ap_cost": 20,
 		"room_count": 4,
-		"reward_credits": 1200,
+		"reward_credits": 550,
+		"reward_items": {"wood": 2, "fabric": 1, "crafting_material": 2},
 		"reward_card_id": "tactical_overdrive",
-		"description": "4 phân khu liên hoàn & Boss Hieronymus. Chi phí 20 AP.",
-	},
-	{
-		"id": "kivotos_sweep_hard",
-		"title": "Quét sạch Kivotos (Khó)",
-		"mode": "DUNGEON",
-		"difficulty": 2,
-		"ap_cost": 30,
-		"room_count": 4,
-		"reward_credits": 2200,
-		"reward_card_id": "armor_shredder",
-		"description": "Địch tăng giáp & sát thương, tỷ lệ rớt quà cao. Chi phí 30 AP.",
-	},
-	{
-		"id": "abyss_assault_extreme",
-		"title": "Tổng lực Abyss (Cực Khó)",
-		"mode": "DUNGEON",
-		"difficulty": 3,
-		"ap_cost": 40,
-		"room_count": 4,
-		"reward_credits": 3600,
-		"reward_card_id": "shittim_blessing",
-		"description": "Chiến dịch khốc liệt nhất trước Total Assault (Binah/Hod sau Mốc 4-5). Chi phí 40 AP.",
+		"description": "4 phân khu liên hoàn & Boss Hieronymus. Nguồn farm nguyên liệu cơ bản (20 AP).",
 	},
 	{
 		"id": "abydos_desert_defense",
@@ -45,11 +24,78 @@ const MISSION_CATALOG: Array[Dictionary] = [
 		"difficulty": 2,
 		"ap_cost": 25,
 		"room_count": 4,
-		"reward_credits": 2500,
+		"reward_credits": 800,
+		"reward_items": {"desert_relic": 1, "abydos_spice_pack": 2},
 		"reward_card_id": "abydos_sandstorm_drill",
 		"default_return_scene": "res://scenes/hub/zones/abydos_academy.tscn",
 		"default_return_spawn": "abydos_clubroom",
-		"description": "Đẩy lùi toán cướp Mũ Bảo Hiểm tại ngoại ô sa mạc Abydos. Chi phí 25 AP.",
+		"description": "Đẩy lùi toán cướp Mũ Bảo Hiểm tại ngoại ô sa mạc Abydos (25 AP).",
+	},
+	{
+		"id": "millennium_security_drill",
+		"title": "Diễn tập An ninh Tháp Millennium",
+		"mode": "DUNGEON",
+		"difficulty": 2,
+		"ap_cost": 25,
+		"room_count": 4,
+		"reward_credits": 800,
+		"reward_items": {"millennium_microchip": 2, "rare_alloy": 1},
+		"reward_card_id": "millennium_overclock",
+		"default_return_scene": "res://scenes/hub/zones/millennium_tower.tscn",
+		"default_return_spawn": "millennium_lab",
+		"description": "Vô hiệu hóa drone vượt quyền tại Khu vực Thử nghiệm Millennium (25 AP).",
+	},
+	{
+		"id": "trinity_cathedral_patrol",
+		"title": "Tuần tra Vườn Thánh đường Trinity",
+		"mode": "DUNGEON",
+		"difficulty": 2,
+		"ap_cost": 25,
+		"room_count": 4,
+		"reward_credits": 800,
+		"reward_items": {"trinity_black_tea": 2, "trinity_sweets_box": 1},
+		"reward_card_id": "trinity_tea_grace",
+		"default_return_scene": "res://scenes/hub/zones/trinity_campus.tscn",
+		"default_return_spawn": "trinity_hall",
+		"description": "Bảo vệ đoàn vận chuyển trà bánh và dẹp yên ngoại vi Học viện Trinity (25 AP).",
+	},
+	{
+		"id": "kivotos_sweep_hard",
+		"title": "Quét sạch Kivotos (Khó)",
+		"mode": "DUNGEON",
+		"difficulty": 2,
+		"ap_cost": 30,
+		"room_count": 4,
+		"reward_credits": 1000,
+		"reward_items": {"steel": 2, "rare_alloy": 1, "crafting_material": 2},
+		"reward_card_id": "armor_shredder",
+		"description": "Địch tăng giáp & sát thương, rơi hợp kim & vật liệu chế tạo (30 AP).",
+	},
+	{
+		"id": "gehenna_gourmet_escort",
+		"title": "Hộ tống Tiệc Ẩm thực Gehenna",
+		"mode": "DUNGEON",
+		"difficulty": 3,
+		"ap_cost": 30,
+		"room_count": 4,
+		"reward_credits": 1000,
+		"reward_items": {"gehenna_hot_spice": 2, "rare_alloy": 1},
+		"reward_card_id": "gehenna_flame_barrage",
+		"default_return_scene": "res://scenes/hub/zones/gehenna_district.tscn",
+		"default_return_spawn": "gehenna_hq",
+		"description": "Hộ tống CLB Nghiên cứu Ẩm thực qua tuyến phố Pandemonium đầy hỗn loạn (30 AP).",
+	},
+	{
+		"id": "abyss_assault_extreme",
+		"title": "Tổng lực Abyss (Cực Khó)",
+		"mode": "DUNGEON",
+		"difficulty": 3,
+		"ap_cost": 40,
+		"room_count": 4,
+		"reward_credits": 1550,
+		"reward_items": {"abyss_relic": 2, "rare_alloy": 2, "gift_flower_bouquet": 1},
+		"reward_card_id": "shittim_blessing",
+		"description": "Chiến dịch khốc liệt nhất với Cổ vật Abyss & Hợp kim Hiếm (40 AP).",
 	},
 ]
 
@@ -59,6 +105,10 @@ const DEFAULT_STRIKERS: Array[Dictionary] = [
 	{"id": "serika", "name": "Serika", "role": "DAMAGE_DEALER", "weapon_class": "ARTILLERY", "is_mod": false},
 	{"id": "hanae", "name": "Hanae", "role": "HEALER", "weapon_class": "HG", "is_mod": false},
 	{"id": "nonomi", "name": "Nonomi", "role": "DAMAGE_DEALER", "weapon_class": "MG", "is_mod": false},
+	{"id": "yuuka", "name": "Yuuka", "role": "TANKER", "weapon_class": "SG", "is_mod": false},
+	{"id": "kazusa", "name": "Kazusa", "role": "DAMAGE_DEALER", "weapon_class": "MG", "is_mod": false},
+	{"id": "hina", "name": "Hina", "role": "DAMAGE_DEALER", "weapon_class": "MG", "is_mod": false},
+	{"id": "haruna", "name": "Haruna", "role": "DAMAGE_DEALER", "weapon_class": "SR", "is_mod": false},
 ]
 
 const DEFAULT_SPECIALS: Array[Dictionary] = [
@@ -199,10 +249,18 @@ func validate_and_launch_sortie(
 	var eff_return: String = return_scene if not return_scene.is_empty() else str(mission.get("default_return_scene", "res://scenes/hub/zones/schale_building.tscn"))
 	var eff_spawn: String = return_spawn.strip_edges()
 	if eff_spawn.is_empty():
-		if eff_return.to_lower().contains("abydos"):
+		var lower_ret: String = eff_return.to_lower()
+		if lower_ret.contains("abydos"):
 			eff_spawn = "abydos_clubroom"
+		elif lower_ret.contains("millennium"):
+			eff_spawn = "millennium_lab"
+		elif lower_ret.contains("trinity"):
+			eff_spawn = "trinity_hall"
+		elif lower_ret.contains("gehenna"):
+			eff_spawn = "gehenna_hq"
 		else:
 			eff_spawn = "office_desk"
+	var raw_ritems: Variant = mission.get("reward_items", {})
 	var cfg: Dictionary = {
 		"mission_id": str(mission["id"]),
 		"mission_title": str(mission["title"]),
@@ -211,6 +269,7 @@ func validate_and_launch_sortie(
 		"ap_cost": ap_cost,
 		"room_count": int(mission.get("room_count", 4)),
 		"reward_credits": int(mission.get("reward_credits", 1000)),
+		"reward_items": (raw_ritems as Dictionary).duplicate(true) if raw_ritems is Dictionary else {},
 		"reward_card_id": str(mission.get("reward_card_id", "")),
 		"challenge_modifiers": valid_mods,
 		"striker_ids": final_strikers,

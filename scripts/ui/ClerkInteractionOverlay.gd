@@ -16,6 +16,8 @@ var walk_away_distance: float = 3.8
 var current_clerk: Node = null
 var current_sensei: Node = null
 var last_clerk_type: String = "ANGEL24_CLERK"
+var last_clerk_mode: String = "SHOP"
+var last_shop_or_venue_id: String = "angel24"
 var current_quest_giver_id: String = "angel24_sora"
 
 var save_manager_override: Node = null
@@ -44,6 +46,18 @@ func open_for_clerk(clerk_npc: Node, sensei_ref: Node = null) -> bool:
 	visible = true
 
 	last_clerk_type = str(clerk_npc.call(&"get_interaction_type")) if clerk_npc.has_method(&"get_interaction_type") else "ANGEL24_CLERK"
+	if clerk_npc.has_method(&"get_clerk_mode"):
+		last_clerk_mode = str(clerk_npc.call(&"get_clerk_mode")).strip_edges().to_upper()
+	elif last_clerk_type == "SHIBA_RAMEN_CLERK" or last_clerk_type == "DISTRICT_DINING_CLERK":
+		last_clerk_mode = "DINING"
+	else:
+		last_clerk_mode = "SHOP"
+	if clerk_npc.has_method(&"get_shop_or_venue_id"):
+		last_shop_or_venue_id = str(clerk_npc.call(&"get_shop_or_venue_id")).strip_edges().to_lower()
+	elif last_clerk_type == "SHIBA_RAMEN_CLERK":
+		last_shop_or_venue_id = "shiba_ramen"
+	else:
+		last_shop_or_venue_id = "angel24"
 	if clerk_npc.has_method(&"get_quest_giver_id"):
 		current_quest_giver_id = str(clerk_npc.call(&"get_quest_giver_id")).strip_edges().to_lower()
 	elif last_clerk_type == "SHIBA_RAMEN_CLERK":

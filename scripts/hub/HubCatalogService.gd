@@ -96,30 +96,153 @@ const _SHOP_META: Dictionary = {
 		"name": "ANGEL 24  //  QUẦY TIẾP TẾ SCHALE (TẦNG 1)",
 		"greeting": "Chọn vật phẩm để mua bằng Credits kiếm được từ Làm việc & Phó bản.",
 		"zone_id": "schale_building",
+		"ui_theme": {
+			"theme_resource_path": "",
+			"accent_color": "#22C7FF",
+			"panel_bg_color": "#F3F9FEEE",
+			"header_bg_color": "#0F2744FF",
+			"title_color": "#FFFFFF",
+			"badge_text": "✦ ANGEL 24 • SCHALE 1F ✦",
+			"header_title": "ANGEL 24  //  QUẦY TIẾP TẾ SCHALE (TẦNG 1)",
+			"header_subtitle": "Vật tư & Quà tặng Tiêu chuẩn Schale",
+			"clerk_greeting": "Chọn vật phẩm để mua bằng Credits kiếm được từ Làm việc & Phó bản.",
+			"banner_texture_path": "",
+		},
 	},
 	"shiba_ramen": {
 		"shop_id": "shiba_ramen",
 		"name": "SHIBA SEKI RAMEN  //  QUÁN MÌ SA MẠC ABYDOS",
 		"greeting": "Đặc sản Abydos, gia vị hầm xương và mì mang về cho Sensei!",
 		"zone_id": "abydos_academy",
+		"ui_theme": {
+			"theme_resource_path": "",
+			"accent_color": "#F59E0B",
+			"panel_bg_color": "#FFF7EDEE",
+			"header_bg_color": "#7C2D12FF",
+			"title_color": "#FEF3C7",
+			"badge_text": "✦ SHIBA SEKI RAMEN • ABYDOS ✦",
+			"header_title": "SHIBA SEKI RAMEN  //  QUÁN MÌ SA MẠC ABYDOS",
+			"header_subtitle": "Đặc sản Chashu Ramen & Gia vị Vùng cát",
+			"clerk_greeting": "Mời Sensei dùng Ramen cùng học sinh hoặc mua đặc sản Abydos mang về!",
+			"banner_texture_path": "",
+		},
 	},
 	"millennium_tech_shop": {
 		"shop_id": "millennium_tech_shop",
-		"name": "MILLENNIUM TECH SUPPLY  //  KHO LINH KIỆN ENGINEERING",
-		"greeting": "Vật liệu công nghệ cao Millennium & Hợp kim Hiếm giá ưu đãi.",
+		"name": "MILLENNIUM TECH SUPPLY  //  KHO LINH KIỆN SEMINAR",
+		"greeting": "Vật liệu công nghệ cao Millennium & Hợp kim Hiếm giá ưu đãi!",
 		"zone_id": "millennium_tower",
+		"ui_theme": {
+			"theme_resource_path": "",
+			"accent_color": "#6366F1",
+			"panel_bg_color": "#0F1E36EE",
+			"header_bg_color": "#1E1B4BFF",
+			"title_color": "#E0E7FF",
+			"badge_text": "✦ MILLENNIUM TECH SUPPLY ✦",
+			"header_title": "MILLENNIUM TECH SUPPLY  //  KHO LINH KIỆN SEMINAR",
+			"header_subtitle": "Vật tư Công nghệ Cao Seminar & Veritas",
+			"clerk_greeting": "Chào mừng Sensei! Hôm nay phòng Lab cần linh kiện gì nào?",
+			"banner_texture_path": "",
+		},
 	},
 	"trinity_tea_sweets": {
 		"shop_id": "trinity_tea_sweets",
 		"name": "TRINITY TEA & SWEETS  //  TIỆM BÁNH TRÀ HỌC VIỆN TRINITY",
-		"greeting": "Hồng trà thượng hạng và hộp bánh ngọt hảo hạng Trinity.",
+		"greeting": "Hồng trà thượng hạng và hộp bánh ngọt hảo hạng từ Hội Đồ Ngọt!",
 		"zone_id": "trinity_campus",
+		"ui_theme": {
+			"theme_resource_path": "",
+			"accent_color": "#F472B6",
+			"panel_bg_color": "#FFF9F5EE",
+			"header_bg_color": "#831843FF",
+			"title_color": "#FFF1F2",
+			"badge_text": "✦ TRINITY TEA & SWEETS ✦",
+			"header_title": "TRINITY TEA & SWEETS  //  TIỆM BÁNH TRÀ TRINITY",
+			"header_subtitle": "Tiệc Trà Chiều & Đồ Ngọt After-School Sweets Club",
+			"clerk_greeting": "Mời Sensei thưởng thức Hồng trà & Bánh ngọt cùng học sinh Trinity!",
+			"banner_texture_path": "",
+		},
 	},
 	"gehenna_spice_market": {
 		"shop_id": "gehenna_spice_market",
-		"name": "GEHENNA SPICE MARKET  //  CHỢ GIA VỊ PANDEMONIUM",
-		"greeting": "Gia vị cay nồng đặc trưng khu tự trị Gehenna.",
+		"name": "GEHENNA GOURMET & SPICE  //  CHỢ ẨM THỰC PANDEMONIUM",
+		"greeting": "Gia vị cay nồng và món ăn đặc sản CLB Nghiên cứu Ẩm thực Gehenna!",
 		"zone_id": "gehenna_district",
+		"ui_theme": {
+			"theme_resource_path": "",
+			"accent_color": "#EF4444",
+			"panel_bg_color": "#1C1518EE",
+			"header_bg_color": "#7F1D1DFF",
+			"title_color": "#FEE2E2",
+			"badge_text": "✦ GEHENNA GOURMET & SPICE ✦",
+			"header_title": "GEHENNA GOURMET & SPICE  //  CHỢ ẨM THỰC GEHENNA",
+			"header_subtitle": "Mỹ vị Cay Nồng & Gia vị CLB Nghiên cứu Ẩm thực",
+			"clerk_greeting": "Mời Sensei nếm thử ẩm thực Gehenna hoặc mua Gia vị Cay mang về!",
+			"banner_texture_path": "",
+		},
+	},
+}
+
+const _DINING_VENUES: Dictionary = {
+	"shiba_ramen": {
+		"venue_id": "shiba_ramen",
+		"shop_id": "shiba_ramen",
+		"dine_in_food_id": "jumbo_chashu_ramen",
+		"dine_in_name": "Ramen Chashu Shiba Seki",
+		"dine_in_icon": "🍜",
+		"dine_in_price": 280,
+		"ap_restore": 15,
+		"default_companion": "serika",
+		"affinity_hint": "Học sinh Abydos: ★ Hợp gu quán này",
+		"status_intro": "Mời Sensei dùng bữa cùng học sinh hoặc mua đặc sản Abydos mang về!",
+		"takeout_title": "🥡 Mua mang về — Đặc sản Shiba Seki (Vào Kho Tablet)",
+		"base_buff": {
+			"hp_mult": 1.12,
+			"atk_mult": 1.10,
+			"def_mult": 1.08,
+			"label": "Shiba Seki Chashu Ramen (+12% HP, +10% ATK, +8% DEF)",
+			"item_name": "Tô Ramen Chashu Đặc biệt",
+		},
+	},
+	"trinity_sweets_cafe": {
+		"venue_id": "trinity_sweets_cafe",
+		"shop_id": "trinity_tea_sweets",
+		"dine_in_food_id": "trinity_sweets_box",
+		"dine_in_name": "Set Trà & Bánh Ngọt Trinity",
+		"dine_in_icon": "🍰",
+		"dine_in_price": 260,
+		"ap_restore": 15,
+		"default_companion": "kazusa",
+		"affinity_hint": "Học sinh Trinity / Hội Đồ Ngọt: ★ Hợp gu quán này",
+		"status_intro": "Mời Sensei thưởng thức Tiệc trà bánh cùng học sinh hoặc mua đặc sản Trinity!",
+		"takeout_title": "🥡 Mua mang về — Đặc sản Tiệm Trà Bánh Trinity (Vào Kho Tablet)",
+		"base_buff": {
+			"hp_mult": 1.08,
+			"atk_mult": 1.10,
+			"def_mult": 1.10,
+			"label": "Tiệc Trà Bánh Trinity (+10% ATK/DEF, +8% HP)",
+			"item_name": "Set Hồng trà & Bánh Ngọt Trinity",
+		},
+	},
+	"gehenna_gourmet_stall": {
+		"venue_id": "gehenna_gourmet_stall",
+		"shop_id": "gehenna_spice_market",
+		"dine_in_food_id": "ramen",
+		"dine_in_name": "Mì Cay Phố Ẩm thực Gehenna",
+		"dine_in_icon": "🌶",
+		"dine_in_price": 290,
+		"ap_restore": 15,
+		"default_companion": "haruna",
+		"affinity_hint": "Học sinh Gehenna / CLB Ẩm thực: ★ Hợp gu quán này",
+		"status_intro": "Mời Sensei dùng Mì Cay Gehenna cùng học sinh hoặc mua Gia vị Cay mang về!",
+		"takeout_title": "🥡 Mua mang về — Chợ Gia vị Ẩm thực Gehenna (Vào Kho Tablet)",
+		"base_buff": {
+			"hp_mult": 1.06,
+			"atk_mult": 1.14,
+			"def_mult": 1.06,
+			"label": "Mì Cay Ẩm thực Gehenna (+14% ATK, +6% HP/DEF)",
+			"item_name": "Tô Mì Cay Đặc sản Gehenna",
+		},
 	},
 }
 
@@ -130,7 +253,7 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Nước Tăng Lực Schale (+30 AP)",
 		"category": "CONSUMABLE",
 		"price": 220,
-		"shop_ids": ["angel24", "shiba_ramen"],
+		"shop_ids": ["angel24", "shiba_ramen", "millennium_tech_shop", "trinity_tea_sweets", "gehenna_spice_market"],
 		"exclusive_school": "",
 		"description": "Hồi ngay +30 AP khi sử dụng từ Kho đồ trên Tablet.",
 	},
@@ -140,7 +263,7 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Nguyên liệu Chế tạo Tổng hợp",
 		"category": "MATERIAL",
 		"price": 120,
-		"shop_ids": ["angel24"],
+		"shop_ids": ["angel24", "millennium_tech_shop"],
 		"exclusive_school": "",
 		"description": "Nguyên liệu đa năng để chế tạo quà và nội thất.",
 	},
@@ -158,7 +281,7 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Vải Bông Mềm",
 		"category": "MATERIAL",
 		"price": 100,
-		"shop_ids": ["angel24"],
+		"shop_ids": ["angel24", "trinity_tea_sweets"],
 		"exclusive_school": "",
 		"description": "Nguyên liệu may thảm trải sàn và đệm sofa.",
 	},
@@ -167,7 +290,7 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Thép Kỹ thuật Kivotos",
 		"category": "MATERIAL",
 		"price": 130,
-		"shop_ids": ["angel24"],
+		"shop_ids": ["angel24", "millennium_tech_shop", "gehenna_spice_market"],
 		"exclusive_school": "",
 		"description": "Nguyên liệu làm khung bảng chiến thuật và máy móc.",
 	},
@@ -245,13 +368,31 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"exclusive_school": "",
 		"description": "Quà ưa thích của Ayane (x1.5 Bond khi tặng đúng gu!).",
 	},
-	# Đồ ăn / nước giải khát sẵn sàng (Angel 24)
+	{
+		"id": "precision_toolkit",
+		"name": "Bộ tua-vít Chính xác",
+		"category": "GIFT",
+		"price": 300,
+		"shop_ids": ["millennium_tech_shop"],
+		"exclusive_school": "MILLENNIUM",
+		"description": "Bộ dụng cụ cơ khí chuẩn Millennium (Quà ưa thích của Yuuka & Hibiki!).",
+	},
+	{
+		"id": "herbal_tea_set",
+		"name": "Bộ ấm trà Thảo mộc",
+		"category": "GIFT",
+		"price": 300,
+		"shop_ids": ["trinity_tea_sweets"],
+		"exclusive_school": "TRINITY",
+		"description": "Ấm sứ nhỏ kèm túi thảo mộc dịu nhẹ (Quà ưa thích của Hina & Serina!).",
+	},
+	# Đồ ăn / nước giải khát sẵn sàng (Angel 24 & Khu vực)
 	{
 		"id": "canned_coffee",
 		"name": "Cà phê Lon Văn phòng",
 		"category": "FOOD",
 		"price": 160,
-		"shop_ids": ["angel24", "shiba_ramen"],
+		"shop_ids": ["angel24", "shiba_ramen", "millennium_tech_shop"],
 		"exclusive_school": "",
 		"description": "Mời nhanh học sinh để nhận Dining Buff (+8% ATK) 1 trận.",
 	},
@@ -260,7 +401,7 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Cơm hộp Schale Đặc biệt",
 		"category": "FOOD",
 		"price": 290,
-		"shop_ids": ["angel24"],
+		"shop_ids": ["angel24", "gehenna_spice_market"],
 		"exclusive_school": "",
 		"description": "Mời học sinh thưởng thức để tăng mạnh HP và ATK/DEF 1 trận.",
 	},
@@ -269,7 +410,7 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Matcha Parfait Kem tươi",
 		"category": "FOOD",
 		"price": 340,
-		"shop_ids": ["angel24"],
+		"shop_ids": ["angel24", "trinity_tea_sweets"],
 		"exclusive_school": "",
 		"description": "Món tráng miệng cao cấp tăng hưng phấn khi xuất kích.",
 	},
@@ -279,7 +420,7 @@ const _SHOP_CATALOG: Array[Dictionary] = [
 		"name": "Shiba Seki Ramen Nóng (Mang về)",
 		"category": "FOOD",
 		"price": 160,
-		"shop_ids": ["shiba_ramen"],
+		"shop_ids": ["shiba_ramen", "gehenna_spice_market"],
 		"exclusive_school": "ABYDOS",
 		"description": "Đặc sản Shiba Seki mang về (+ATK/HP 1 trận & +Bond EXP).",
 	},
@@ -418,6 +559,20 @@ static func normalize_shop_id(shop_id: String) -> String:
 		return "angel24"
 	if clean_id == "shiba_seki_ramen":
 		return "shiba_ramen"
+	if clean_id == "trinity_sweets_cafe":
+		return "trinity_tea_sweets"
+	if clean_id == "gehenna_gourmet_stall":
+		return "gehenna_spice_market"
+	return clean_id
+
+static func normalize_venue_id(venue_id: String) -> String:
+	var clean_id: String = venue_id.strip_edges().to_lower()
+	if clean_id.is_empty() or clean_id == "shiba_seki_ramen":
+		return "shiba_ramen"
+	if clean_id == "trinity_tea_sweets":
+		return "trinity_sweets_cafe"
+	if clean_id == "gehenna_spice_market":
+		return "gehenna_gourmet_stall"
 	return clean_id
 
 func get_shop_meta(shop_id: String, mod_loader_override: Node = null) -> Dictionary:
@@ -427,9 +582,12 @@ func get_shop_meta(shop_id: String, mod_loader_override: Node = null) -> Diction
 		"name": "%s  //  CỬA HÀNG TIẾP TẾ" % norm_id.to_upper(),
 		"greeting": "Chọn vật phẩm để mua bằng Credits.",
 		"zone_id": "",
+		"ui_theme": {},
 	}
 	if _SHOP_META.has(norm_id):
 		meta = (_SHOP_META[norm_id] as Dictionary).duplicate(true)
+	if not meta.has("ui_theme") or not (meta["ui_theme"] is Dictionary):
+		meta["ui_theme"] = {}
 	var ml: Node = _resolve_mod_loader(mod_loader_override)
 	if ml != null and ml.has_method(&"get_loaded_shops"):
 		var raw_shops: Variant = ml.call(&"get_loaded_shops")
@@ -446,7 +604,23 @@ func get_shop_meta(shop_id: String, mod_loader_override: Node = null) -> Diction
 					meta["greeting"] = mgreet
 				if not mzone.is_empty():
 					meta["zone_id"] = mzone
+				var mtheme: Variant = ms.get("ui_theme", {})
+				if mtheme is Dictionary and not (mtheme as Dictionary).is_empty():
+					var merged_theme: Dictionary = (meta.get("ui_theme", {}) as Dictionary).duplicate(true)
+					for tk in (mtheme as Dictionary).keys():
+						merged_theme[tk] = (mtheme as Dictionary)[tk]
+					meta["ui_theme"] = merged_theme
 	return meta
+
+func get_dining_venue_config(venue_id: String, mod_loader_override: Node = null) -> Dictionary:
+	var vid: String = normalize_venue_id(venue_id)
+	var base_cfg: Dictionary = (_DINING_VENUES[vid] as Dictionary).duplicate(true) if _DINING_VENUES.has(vid) else (_DINING_VENUES["shiba_ramen"] as Dictionary).duplicate(true)
+	if not _DINING_VENUES.has(vid):
+		base_cfg["venue_id"] = vid
+		base_cfg["shop_id"] = normalize_shop_id(vid)
+	var sid: String = str(base_cfg.get("shop_id", "shiba_ramen"))
+	base_cfg["shop_meta"] = get_shop_meta(sid, mod_loader_override)
+	return base_cfg
 
 func get_shop_catalog_for_shop(shop_id: String, category: String = "ALL", mod_loader_override: Node = null) -> Array[Dictionary]:
 	var norm_shop: String = normalize_shop_id(shop_id)

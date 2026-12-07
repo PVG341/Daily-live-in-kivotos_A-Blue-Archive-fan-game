@@ -33,17 +33,23 @@ func _run_benchmark() -> void:
 	save_mgr.set(&"office_comfort_score", 2000)
 
 	var bench: Variant = BenchmarkScript.new()
-	var is_headless: bool = (DisplayServer.get_name() == "headless")
-	var sample_frames: int = 30 if is_headless else 60
-	var warmup_frames: int = 4 if is_headless else 8
+	var sample_frames: int = 60
+	var warmup_frames: int = 15
 
 	var samples: Array[Dictionary] = []
-	for zid in ["schale_building", "schale_office", "abydos_academy"]:
+	for zid in ["schale_building", "schale_office", "abydos_academy", "millennium_tower", "trinity_campus", "gehenna_district"]:
 		for preset in ["LOW", "MEDIUM"]:
 			var res: Dictionary = await bench.sample_zone(self, zid, preset, warmup_frames, sample_frames)
 			samples.append(res)
 
-	var cycle_zones: Array[String] = ["schale_building", "abydos_academy", "schale_office", "schale_building"]
+	var cycle_zones: Array[String] = [
+		"schale_building",
+		"abydos_academy",
+		"millennium_tower",
+		"trinity_campus",
+		"gehenna_district",
+		"schale_building",
+	]
 	var cycle_res: Dictionary = await bench.run_transition_leak_cycles(self, cycle_zones, 3)
 
 	# Restore autoloads cleanly
@@ -58,6 +64,7 @@ func _run_benchmark() -> void:
 	var report_md: String = bench.format_markdown_report(samples, cycle_res, {
 		"display_mode": DisplayServer.get_name(),
 		"timestamp": Time.get_datetime_string_from_system(false, true),
+		"cycle_label": "schale_building -> abydos_academy -> millennium_tower -> trinity_campus -> gehenna_district -> schale_building",
 	})
 
 	var report_dir: String = REPORT_PATH.get_base_dir()
@@ -79,7 +86,7 @@ func _run_benchmark() -> void:
 
 	var all_samples_ok: bool = true
 	for s in samples:
-		if not bool(s.get("ok", false)) or int(s.get("post_free_orphans", 1)) != 0:
+		if not bool(s.get("ok", false)) or int(s.get("post_free_orphans", 1)) != 0 or float(s.get("process_ms_avg", 999.0)) > BenchmarkScript.MAX_PROCESS_MS_BUDGET:
 			all_samples_ok = false
 			break
 
@@ -90,5 +97,5 @@ func _run_benchmark() -> void:
 		quit(1)
 		return
 
-	print("PASS: bench_zone_baseline (ram_delta=%.2f MB, orphans=0, report=%s)" % [ram_delta, REPORT_PATH])
+	print("PASS: bench_zone_baseline (ram_delta=%.2f MB, orphans=0, zones=6, report=%s)" % [ram_delta, REPORT_PATH])
 	quit(0)

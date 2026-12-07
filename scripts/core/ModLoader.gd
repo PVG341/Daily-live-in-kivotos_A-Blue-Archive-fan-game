@@ -709,6 +709,7 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 							"name": str(sdata.get("name", "")),
 							"greeting": str(sdata.get("greeting", "")),
 							"zone_id": str(sdata.get("zone_id", "")),
+							"ui_theme": {},
 							"items": [],
 							"mod_ids": [mod_id],
 						}
@@ -719,6 +720,12 @@ func _load_single_mod(mod_dir: String, fallback_id: String) -> Dictionary:
 						target_shop["greeting"] = str(sdata.get("greeting", ""))
 					if not str(sdata.get("zone_id", "")).is_empty():
 						target_shop["zone_id"] = str(sdata.get("zone_id", ""))
+					var new_ui_var: Variant = sdata.get("ui_theme", {})
+					if new_ui_var is Dictionary and not (new_ui_var as Dictionary).is_empty():
+						var cur_ui: Dictionary = (target_shop.get("ui_theme", {}) as Dictionary).duplicate(true) if (target_shop.get("ui_theme", {}) is Dictionary) else {}
+						for tk in (new_ui_var as Dictionary).keys():
+							cur_ui[str(tk)] = (new_ui_var as Dictionary)[tk]
+						target_shop["ui_theme"] = cur_ui
 					var m_list: Array = target_shop.get("mod_ids", []) if target_shop.get("mod_ids", []) is Array else []
 					if not m_list.has(mod_id):
 						m_list.append(mod_id)
@@ -1073,6 +1080,26 @@ func _parse_frequent_visitor_rule(raw: Variant, mod_id: String, rel_file: String
 	var sid: String = str(d["student_id"]).strip_edges().to_lower()
 	if sid.is_empty():
 		return {"ok": false, "data": {}, "error": "Mục 'frequent_visitors' có 'student_id' rỗng"}
+	var enabled_flag: bool = true
+	if d.has("enabled"):
+		if not (d["enabled"] is bool):
+			return {"ok": false, "data": {}, "error": "Trường 'enabled' cho '%s' phải là boolean" % sid}
+		enabled_flag = bool(d["enabled"])
+	if not enabled_flag:
+		return {
+			"ok": true,
+			"data": {
+				"rule_type": "frequent_visitor",
+				"student_id": sid,
+				"enabled": false,
+				"override_sessions": false,
+				"sessions": [],
+				"mod_id": mod_id,
+				"source_file": rel_file,
+			},
+			"error": "",
+		}
+	var override_sessions: bool = (d.has("sessions") and d["sessions"] is Array and not (d["sessions"] as Array).is_empty())
 	var ses_res: Dictionary = _normalize_schedule_sessions(d.get("sessions", null), DEFAULT_FREQUENT_SESSIONS)
 	if not bool(ses_res.get("ok", false)):
 		return {"ok": false, "data": {}, "error": str(ses_res.get("error", ""))}
@@ -1081,6 +1108,8 @@ func _parse_frequent_visitor_rule(raw: Variant, mod_id: String, rel_file: String
 		"data": {
 			"rule_type": "frequent_visitor",
 			"student_id": sid,
+			"enabled": true,
+			"override_sessions": override_sessions,
 			"sessions": ses_res.get("sessions", DEFAULT_FREQUENT_SESSIONS.duplicate()),
 			"mod_id": mod_id,
 			"source_file": rel_file,
@@ -1175,6 +1204,10 @@ func _parse_dining_venue_dict(raw_vid: String, raw: Variant, mod_id: String, rel
 	var vid: String = raw_vid.strip_edges().to_lower()
 	if vid == "shiba_seki_ramen":
 		vid = "shiba_ramen"
+	elif vid == "trinity_tea_sweets":
+		vid = "trinity_sweets_cafe"
+	elif vid == "gehenna_spice_market":
+		vid = "gehenna_gourmet_stall"
 	if vid.is_empty():
 		return {"ok": false, "venue_id": "", "data": {}, "error": "Khóa quán ăn trong 'dining_venues' không được rỗng"}
 	var d := raw as Dictionary
@@ -1215,17 +1248,46 @@ func _parse_dining_venue_dict(raw_vid: String, raw: Variant, mod_id: String, rel
 		"error": "",
 	}
 
-func _parse_shop_file_dict(raw: Dictionary, mod_id: String, _mod_dir: String, rel_file: String) -> Dictionary:
+func _parse_shop_file_dict(raw: Dictionary, mod_id: String, mod_dir: String, rel_file: String) -> Dictionary:
 	if not raw.has("shop_id") or not (raw["shop_id"] is String):
 		return {"ok": false, "data": {}, "error": "Thiếu trường chuỗi 'shop_id'"}
 	var sid: String = str(raw["shop_id"]).strip_edges().to_lower()
 	if sid == "shiba_seki_ramen":
 		sid = "shiba_ramen"
+	elif sid == "trinity_sweets_cafe":
+		sid = "trinity_tea_sweets"
+	elif sid == "gehenna_gourmet_stall":
+		sid = "gehenna_spice_market"
 	if sid.is_empty():
 		return {"ok": false, "data": {}, "error": "Trường 'shop_id' không được rỗng"}
 	for sk in ["name", "greeting", "zone_id"]:
 		if raw.has(sk) and not (raw[sk] is String):
 			return {"ok": false, "data": {}, "error": "Trường '%s' trong '%s' phải là String" % [sk, sid]}
+	var clean_ui_theme: Dictionary = {}
+	if raw.has("ui_theme"):
+		if not (raw["ui_theme"] is Dictionary):
+			return {"ok": false, "data": {}, "error": "Khối 'ui_theme' của '%s' phải là JSON Object" % sid}
+		var ui_raw := raw["ui_theme"] as Dictionary
+		var ui_str_keys: Array[String] = [
+			"theme_resource_path", "accent_color", "panel_bg_color",
+			"header_bg_color", "title_color", "badge_text",
+			"header_title", "header_subtitle", "clerk_greeting",
+			"banner_texture_path",
+		]
+		var color_keys: Array[String] = ["accent_color", "panel_bg_color", "header_bg_color", "title_color"]
+		for uk in ui_str_keys:
+			if ui_raw.has(uk):
+				if not (ui_raw[uk] is String):
+					return {"ok": false, "data": {}, "error": "Trường 'ui_theme.%s' của '%s' phải là String" % [uk, sid]}
+				var uval: String = str(ui_raw[uk]).strip_edges()
+				if color_keys.has(uk) and not uval.is_empty() and not Color.html_is_valid(uval):
+					return {"ok": false, "data": {}, "error": "Màu 'ui_theme.%s' không hợp lệ: %s" % [uk, uval]}
+				if (uk == "theme_resource_path" or uk == "banner_texture_path") and not uval.is_empty():
+					if uval.is_relative_path() and not uval.begins_with("res://") and not uval.begins_with("user://"):
+						var resolved_asset: String = mod_dir.path_join(uval)
+						if FileAccess.file_exists(resolved_asset):
+							uval = resolved_asset
+				clean_ui_theme[uk] = uval
 	var clean_items: Array[Dictionary] = []
 	if raw.has("items"):
 		if not (raw["items"] is Array):
@@ -1267,6 +1329,7 @@ func _parse_shop_file_dict(raw: Dictionary, mod_id: String, _mod_dir: String, re
 			"name": str(raw.get("name", "")).strip_edges(),
 			"greeting": str(raw.get("greeting", "")).strip_edges(),
 			"zone_id": str(raw.get("zone_id", "")).strip_edges().to_lower(),
+			"ui_theme": clean_ui_theme,
 			"items": clean_items,
 		},
 		"error": "",

@@ -346,11 +346,17 @@ func _run_tests() -> void:
 	# ------------------------------------------------------------------
 	# 4. DoorPortal target_zone_id: reject locked/missing, intra-zone 0.0h, cross-district curfew & legacy
 	# ------------------------------------------------------------------
+	var mod_locked := TEST_MODS_DIR.path_join("mod_locked")
+	_write_text_file(mod_locked.path_join("mod_info.json"), '{"id":"mod_locked","name":"Locked Zone Mod","version":"1.0.0"}')
+	_write_text_file(mod_locked.path_join("zones/locked_mod_zone.json"), '{"zone_id":"locked_mod_zone","title":"Khu vực Đang Khóa","scene_path":"res://scenes/hub/zones/crafting_chamber.tscn","unlocked":false}')
+	ml.call(&"scan_and_load_mods")
+
 	var dp_locked: Area3D = DoorPortalScript.new()
 	var rejected_log: Array = []
 	dp_locked.portal_rejected.connect(func(r: String, z: String) -> void: rejected_log.append([r, z]))
 	dp_locked.zone_transition_manager = ztm
-	dp_locked.target_zone_id = "gehenna_district"
+	dp_locked.mod_loader = ml
+	dp_locked.target_zone_id = "locked_mod_zone"
 	ztm.set(&"current_scene_path", "")
 	if not check(bool(dp_locked.call(&"activate_portal")) == false and rejected_log.size() == 1 and str(ztm.get(&"current_scene_path")) == "", "DoorPortal to locked zone must reject without fallback"):
 		_cleanup_node(dp_locked); _cleanup_node(ml); return

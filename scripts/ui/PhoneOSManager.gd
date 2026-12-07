@@ -351,9 +351,16 @@ func _refresh_missions_panel(dcm: Node, save_mgr: Node, mod_loader: Node) -> voi
 	var m_info: Dictionary = _sortie_service.get_mission_by_id(_selected_mission_id)
 	var desc := find_child("MissionDescLabel", true, false) as Label
 	if desc != null and not m_info.is_empty():
-		desc.text = "%s — Phần thưởng gốc: %d Credits + Mở khóa thẻ [%s]" % [
+		var item_parts: PackedStringArray = []
+		var ritems_var: Variant = m_info.get("reward_items", {})
+		if ritems_var is Dictionary:
+			for ikey in (ritems_var as Dictionary).keys():
+				item_parts.append("%s x%d" % [str(ikey), int((ritems_var as Dictionary)[ikey])])
+		var items_note: String = (" + Vật tư [%s]" % ", ".join(item_parts)) if not item_parts.is_empty() else ""
+		desc.text = "%s — Phần thưởng gốc: %d Cr%s + Thẻ [%s]" % [
 			str(m_info.get("description", "")),
 			int(m_info.get("reward_credits", 0)),
+			items_note,
 			str(m_info.get("reward_card_id", "")),
 		]
 
@@ -405,7 +412,7 @@ func _refresh_zone_quests_box(dcm: Node, save_mgr: Node, mod_loader: Node) -> vo
 		empty_lbl.custom_minimum_size = Vector2(200, 0)
 		empty_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty_lbl.text = "Chưa nhận nhiệm vụ Khu vực nào. Hãy trò chuyện với Sora, Master Shiba hoặc Ayane!"
+		empty_lbl.text = "Chưa nhận nhiệm vụ Khu vực nào. Hãy trò chuyện với các nhân viên quầy & học sinh ở từng Quận!"
 		empty_lbl.modulate = Color(0.28, 0.40, 0.54)
 		qbox.add_child(empty_lbl)
 		return

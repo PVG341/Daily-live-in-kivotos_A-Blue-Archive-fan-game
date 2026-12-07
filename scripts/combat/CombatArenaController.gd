@@ -106,6 +106,7 @@ var run_completed_quests: Array[String] = []
 var run_events_triggered: Array[String] = []
 var active_run_dining_buff: Dictionary = {}
 var run_bond_awards: Dictionary = {}
+var _striker_base_max_hp: Dictionary = {}
 var run_dining_buff_consumed: bool = false
 
 var current_room_info: CombatRoomDataScript = null
@@ -480,10 +481,8 @@ func step_combat(delta: float) -> void:
 	room_elapsed_time += delta
 
 	# 1. Cost bar & EX skill cooldowns
-	var cost_rate_mult: float = 1.0
-	for buff in card_manager.get_active_buffs():
-		if str(buff.get("type", "")) == "COST_RATE":
-			cost_rate_mult += float(buff.get("value", 0.0))
+	var agg_totals: Dictionary = card_manager.get_aggregated_buff_totals()
+	var cost_rate_mult: float = 1.0 + float(agg_totals.get("COST_RATE", 0.0))
 
 	if ex_skill_system != null and ex_skill_system.cost_bar != null:
 		ex_skill_system.cost_bar.accumulate(delta * cost_rate_mult)
@@ -597,11 +596,13 @@ func spawn_boss_telegraphed_aoe(boss: BossUnitScript, target_pos: Vector3) -> Te
 		return null
 	var pattern: Dictionary = boss.select_boss_pattern()
 	var aoe := TelegraphedAoEScript.new()
+	var def_mit: float = maxf(0.2, 1.0 - float(card_manager.get_aggregated_buff_totals().get("DEF_UP", 0.0))) if card_manager != null else 1.0
+	var scaled_dmg: int = maxi(1, int(round(float(int(pattern.get("damage", boss.atk))) * def_mit)))
 	aoe.setup(
 		target_pos,
 		float(pattern.get("aoe_radius", 3.5)),
 		float(pattern.get("warn_duration", 1.5)),
-		int(pattern.get("damage", boss.atk))
+		scaled_dmg
 	)
 	proxy_factory.attach_aoe_visuals(aoe, aoe.radius)
 	if effects_container != null:
@@ -618,6 +619,33 @@ func _invalidate_ai_cache() -> void:
 func _invalidate_nav_paths() -> void:
 	_unit_nav_paths.clear()
 
+## Recomputes capped Roguelike Card MAX_HP bonuses onto active strikers immediately on draft.
+func apply_roguelike_card_effects_to_squad() -> void:
+	if card_manager == null:
+		return
+	var totals: Dictionary = card_manager.get_aggregated_buff_totals()
+	var max_hp_bonus: float = float(totals.get("MAX_HP", 0.0))
+	for su in squad_units:
+		var s := su as CombatUnitScript
+		if s == null or not is_instance_valid(s):
+			continue
+		var key: String = s.unit_data.id if (s.unit_data != null and not s.unit_data.id.is_empty()) else str(s.get_instance_id())
+		if not _striker_base_max_hp.has(key):
+			_striker_base_max_hp[key] = s.max_hp
+		var base_hp: int = maxi(1, int(_striker_base_max_hp[key]))
+		var prev_max: int = s.max_hp
+		var target_max: int = maxi(1, int(round(float(base_hp) * (1.0 + max_hp_bonus))))
+		if target_max != prev_max:
+			s.max_hp = target_max
+			if s.is_alive and target_max > prev_max:
+				s.current_hp += (target_max - prev_max)
+			s.current_hp = mini(s.current_hp, s.max_hp)
+			var disp_name: String = s.unit_data.student_name if s.unit_data != null else s.name
+			proxy_factory.update_unit_hp_label(s, disp_name, s.current_hp, s.max_hp, false)
+
+func get_roguelike_buff_summary() -> Dictionary:
+	return card_manager.get_aggregated_buff_totals() if card_manager != null else {}
+
 ## Selects a rolled card during draft, applies its buff, and advances to the next room.
 func select_draft_card(card_index: int) -> bool:
 	if card_index < 0 or card_index >= current_draft_cards.size():
@@ -628,6 +656,7 @@ func select_draft_card(card_index: int) -> bool:
 		return false
 
 	card_manager.apply_buff(card_id)
+	apply_roguelike_card_effects_to_squad()
 	var active_ids: Array[String] = []
 	for b in card_manager.get_active_buffs():
 		active_ids.append(str(b.get("id", "")))
@@ -866,6 +895,74 @@ func _setup_default_squad() -> void:
 	sk_minigun_sweep.caster_id = "nonomi"
 	sk_minigun_sweep.caster_name = "Nonomi"
 
+	var sk_qed_barrier := SkillData.new()
+	sk_qed_barrier.id = "ex_qed_barrier"
+	sk_qed_barrier.name = "Q.E.D. Barrier (3)"
+	sk_qed_barrier.cost = 3
+	sk_qed_barrier.cooldown = 7.0
+	sk_qed_barrier.aoe_radius = 1.0
+	sk_qed_barrier.cast_range = 8.5
+	sk_qed_barrier.min_range = 0.0
+	sk_qed_barrier.aoe_shape = "CIRCLE"
+	sk_qed_barrier.requires_los = false
+	sk_qed_barrier.pierce_walls = false
+	sk_qed_barrier.effect_type = "SELF_HEAL_DEF"
+	sk_qed_barrier.caster_id = "yuuka"
+	sk_qed_barrier.caster_name = "Yuuka"
+
+	var sk_sweet_finale := SkillData.new()
+	sk_sweet_finale.id = "ex_sweet_finale"
+	sk_sweet_finale.name = "Sweet Finale (4)"
+	sk_sweet_finale.cost = 4
+	sk_sweet_finale.cooldown = 7.0
+	sk_sweet_finale.aoe_radius = 3.2
+	sk_sweet_finale.cast_range = 13.5
+	sk_sweet_finale.min_range = 0.0
+	sk_sweet_finale.aoe_shape = "CIRCLE"
+	sk_sweet_finale.requires_los = false
+	sk_sweet_finale.pierce_walls = true
+	sk_sweet_finale.penetration_power = 1
+	sk_sweet_finale.wall_damage = 420
+	sk_sweet_finale.effect_type = "DAMAGE"
+	sk_sweet_finale.caster_id = "kazusa"
+	sk_sweet_finale.caster_name = "Kazusa"
+
+	var sk_ishboshet := SkillData.new()
+	sk_ishboshet.id = "ex_ishboshet"
+	sk_ishboshet.name = "Ishbóshet (5)"
+	sk_ishboshet.cost = 5
+	sk_ishboshet.cooldown = 8.5
+	sk_ishboshet.aoe_radius = 14.0
+	sk_ishboshet.cast_range = 14.0
+	sk_ishboshet.min_range = 0.0
+	sk_ishboshet.aoe_shape = "CONE"
+	sk_ishboshet.cone_angle_deg = 85.0
+	sk_ishboshet.requires_los = false
+	sk_ishboshet.pierce_walls = true
+	sk_ishboshet.penetration_power = 2
+	sk_ishboshet.wall_damage = 950
+	sk_ishboshet.effect_type = "DAMAGE"
+	sk_ishboshet.caster_id = "hina"
+	sk_ishboshet.caster_name = "Hina"
+
+	var sk_piercing_gourmet := SkillData.new()
+	sk_piercing_gourmet.id = "ex_piercing_gourmet"
+	sk_piercing_gourmet.name = "Piercing Gourmet (3)"
+	sk_piercing_gourmet.cost = 3
+	sk_piercing_gourmet.cooldown = 6.5
+	sk_piercing_gourmet.aoe_radius = 18.5
+	sk_piercing_gourmet.cast_range = 18.5
+	sk_piercing_gourmet.min_range = 0.0
+	sk_piercing_gourmet.aoe_shape = "LINE"
+	sk_piercing_gourmet.line_width = 1.8
+	sk_piercing_gourmet.requires_los = false
+	sk_piercing_gourmet.pierce_walls = true
+	sk_piercing_gourmet.penetration_power = 3
+	sk_piercing_gourmet.wall_damage = 920
+	sk_piercing_gourmet.effect_type = "DAMAGE"
+	sk_piercing_gourmet.caster_id = "haruna"
+	sk_piercing_gourmet.caster_name = "Haruna"
+
 	special_students = chosen_specials
 	ex_skill_system.set_special_students(special_students)
 
@@ -876,9 +973,17 @@ func _setup_default_squad() -> void:
 		ex_skill_system.register_skill(sk_railgun_beam)
 	if wanted_strikers.has("nonomi"):
 		ex_skill_system.register_skill(sk_minigun_sweep)
+	if wanted_strikers.has("yuuka"):
+		ex_skill_system.register_skill(sk_qed_barrier)
+	if wanted_strikers.has("kazusa"):
+		ex_skill_system.register_skill(sk_sweet_finale)
+	if wanted_strikers.has("hina"):
+		ex_skill_system.register_skill(sk_ishboshet)
+	if wanted_strikers.has("haruna"):
+		ex_skill_system.register_skill(sk_piercing_gourmet)
 	for st_raw in wanted_strikers:
 		var st_id: String = str(st_raw)
-		if st_id in ["hoshino", "shiroko", "serika", "hanae", "nonomi"]:
+		if st_id in ["hoshino", "shiroko", "serika", "hanae", "nonomi", "yuuka", "kazusa", "hina", "haruna"]:
 			continue
 		var mod_st: StudentData = _get_loaded_mod_student(st_id)
 		if mod_st != null and not mod_st.skills.is_empty() and mod_st.skills[0] != null:
@@ -919,6 +1024,7 @@ func _spawn_persistent_strikers() -> void:
 				u.get_parent().remove_child(u)
 			u.free()
 	squad_units.clear()
+	_striker_base_max_hp.clear()
 
 	var builtin_map: Dictionary = {
 		"hoshino": {"id": "hoshino", "name": "Hoshino", "role": StudentData.CombatRole.TANKER, "weapon_class": "SG", "hp": 2200, "atk": 155, "def": 140, "speed": 4.2, "range": 8.0, "atk_cd": 1.05, "proj_speed": 26.0, "pen": 1, "wall_dmg": 45, "shield": 0.40, "aoe": false, "aoe_rad": 2.0, "color": Color(0.95, 0.55, 0.72), "halo": Color(1.0, 0.65, 0.85)},
@@ -926,6 +1032,10 @@ func _spawn_persistent_strikers() -> void:
 		"serika": {"id": "serika", "name": "Serika", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "ARTILLERY", "hp": 1180, "atk": 195, "def": 55, "speed": 5.0, "range": 13.5, "atk_cd": 1.40, "proj_speed": 22.0, "pen": 1, "wall_dmg": 65, "shield": 0.0, "aoe": true, "aoe_rad": 2.8, "color": Color(0.28, 0.28, 0.36), "halo": Color(0.95, 0.35, 0.45)},
 		"hanae": {"id": "hanae", "name": "Hanae", "role": StudentData.CombatRole.HEALER, "hp": 1100, "weapon_class": "HG", "atk": 130, "def": 55, "speed": 4.8, "range": 10.0, "atk_cd": 1.15, "proj_speed": 24.0, "pen": 0, "wall_dmg": 18, "shield": 0.0, "aoe": false, "aoe_rad": 2.0, "color": Color(0.95, 0.82, 0.45), "halo": Color(0.55, 1.0, 0.65)},
 		"nonomi": {"id": "nonomi", "name": "Nonomi", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "MG", "hp": 1380, "atk": 175, "def": 70, "speed": 4.6, "range": 12.5, "atk_cd": 0.72, "proj_speed": 30.0, "pen": 1, "wall_dmg": 55, "shield": 0.0, "aoe": true, "aoe_rad": 2.4, "color": Color(0.96, 0.88, 0.56), "halo": Color(0.56, 0.96, 0.68)},
+		"yuuka": {"id": "yuuka", "name": "Yuuka", "role": StudentData.CombatRole.TANKER, "weapon_class": "SG", "hp": 2150, "atk": 150, "def": 150, "speed": 4.3, "range": 8.5, "atk_cd": 1.05, "proj_speed": 26.0, "pen": 1, "wall_dmg": 45, "shield": 0.35, "aoe": false, "aoe_rad": 2.0, "color": Color(0.18, 0.24, 0.48), "halo": Color(0.42, 0.84, 1.0)},
+		"kazusa": {"id": "kazusa", "name": "Kazusa", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "MG", "hp": 1360, "atk": 195, "def": 68, "speed": 4.8, "range": 13.0, "atk_cd": 0.78, "proj_speed": 30.0, "pen": 1, "wall_dmg": 48, "shield": 0.0, "aoe": false, "aoe_rad": 2.0, "color": Color(0.22, 0.20, 0.28), "halo": Color(1.0, 0.68, 0.86)},
+		"hina": {"id": "hina", "name": "Hina", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "MG", "hp": 1460, "atk": 210, "def": 82, "speed": 4.5, "range": 13.5, "atk_cd": 0.80, "proj_speed": 30.0, "pen": 2, "wall_dmg": 68, "shield": 0.0, "aoe": true, "aoe_rad": 2.4, "color": Color(0.18, 0.16, 0.24), "halo": Color(0.86, 0.24, 0.42)},
+		"haruna": {"id": "haruna", "name": "Haruna", "role": StudentData.CombatRole.DAMAGE_DEALER, "weapon_class": "SR", "hp": 1240, "atk": 255, "def": 62, "speed": 5.1, "range": 16.5, "atk_cd": 1.50, "proj_speed": 38.0, "pen": 3, "wall_dmg": 70, "shield": 0.0, "aoe": false, "aoe_rad": 2.0, "color": Color(0.24, 0.22, 0.30), "halo": Color(1.0, 0.36, 0.42)},
 	}
 
 	var wanted_ids: Array = active_run_config.get("striker_ids", [])
@@ -1022,6 +1132,7 @@ func _spawn_persistent_strikers() -> void:
 				unit.current_hp = unit.max_hp
 				unit.atk = int(round(float(unit.atk) * atk_mult))
 				unit.def = int(round(float(unit.def) * def_mult))
+		_striker_base_max_hp[sd.id] = unit.max_hp
 		unit.weapon_class = wclass
 		unit.attack_cooldown = atk_cd
 		unit.projectile_speed = proj_speed
@@ -1049,6 +1160,10 @@ func _spawn_persistent_strikers() -> void:
 		if combat_hud != null and combat_hud.has_method(&"update_striker_meta"):
 			combat_hud.update_striker_meta(sd.id, sd.student_name, unit.weapon_class, body_col)
 
+	apply_roguelike_card_effects_to_squad()
+	for su in squad_units:
+		if su != null and is_instance_valid(su) and su.unit_data != null:
+			initial_hp_map[su.unit_data.id] = su.current_hp
 	room_manager.set_squad_hp(initial_hp_map)
 	if commander_system != null:
 		commander_system.set_squad_unit_ids(_get_living_striker_ids())
@@ -1424,12 +1539,13 @@ func _on_enemy_died(unit: CombatUnitScript) -> void:
 						run_collected_loot[item_id] = int(run_collected_loot.get(item_id, 0)) + qty
 			if not eu.dropped_loot.is_empty() and health_bar_overlay != null:
 				health_bar_overlay.spawn_floating_text(eu.position + Vector3(0.0, 1.5, 0.0), "🎁 +%d vật phẩm" % eu.dropped_loot.size(), Color(1.0, 0.88, 0.35), false)
-	for buff in card_manager.get_active_buffs():
-		if str(buff.get("type", "")) == "HEAL_ON_KILL":
-			var ratio: float = float(buff.get("value", 0.05))
-			for s in squad_units:
-				if s != null and s.is_alive:
-					s.heal(int(round(float(s.max_hp) * ratio)))
+	var died_totals: Dictionary = card_manager.get_aggregated_buff_totals()
+	var heal_kill_ratio: float = float(died_totals.get("HEAL_ON_KILL", 0.0))
+	if heal_kill_ratio > 0.0:
+		var heal_power_mult: float = 1.0 + float(died_totals.get("HEAL_POWER", 0.0))
+		for s in squad_units:
+			if s != null and s.is_alive:
+				s.heal(int(round(float(s.max_hp) * heal_kill_ratio * heal_power_mult)))
 	if wave_spawner != null:
 		wave_spawner.register_enemy_killed()
 
@@ -1482,9 +1598,14 @@ func _finish_run(victory: bool) -> void:
 	if victory:
 		for s in _get_living_strikers():
 			_trigger_unit_anim(s, "victory")
-		run_credits_earned = int(round(float(base_credits + run_enemies_killed * 40) * reward_mult))
+		run_credits_earned = int(round(float(base_credits + run_enemies_killed * 10) * reward_mult))
 		run_collected_loot["schale_ration_pack"] = int(run_collected_loot.get("schale_ration_pack", 0)) + 1
 		run_collected_loot["crafting_material"] = int(run_collected_loot.get("crafting_material", 0)) + diff_val
+		var mission_items_var: Variant = active_run_config.get("reward_items", {})
+		if mission_items_var is Dictionary:
+			for m_item_id in (mission_items_var as Dictionary).keys():
+				var m_qty: int = maxi(1, int((mission_items_var as Dictionary)[m_item_id]))
+				run_collected_loot[str(m_item_id)] = int(run_collected_loot.get(str(m_item_id), 0)) + m_qty
 		var prev_cards: Array[String] = progression_manager.get_unlocked_roguelike_cards() if progression_manager != null else []
 		if mission_manager != null:
 			mission_manager.record_objective_progress("CLEAR_DUNGEON", "", 1)
@@ -1501,7 +1622,7 @@ func _finish_run(victory: bool) -> void:
 					run_unlocked_cards.append(cid)
 			card_manager.sync_unlocked_cards(progression_manager)
 	else:
-		run_credits_earned = int(round(float(run_enemies_killed * 15) * reward_mult))
+		run_credits_earned = int(round(float(run_enemies_killed * 5) * reward_mult))
 		var salvaged: Dictionary = {}
 		for item_id in run_collected_loot:
 			salvaged[item_id] = maxi(1, int(ceil(float(run_collected_loot[item_id]) * 0.5)))
@@ -1742,7 +1863,8 @@ func _tick_striker(striker: CombatUnitScript, delta: float, allies: Array, enemi
 				if dist > eff_range:
 					_navigate_unit_toward(striker, ally.position, delta)
 				elif cd <= 0.0 and ally.current_hp < ally.max_hp:
-					ally.heal(striker.get_effective_atk() * 2)
+					var heal_mult: float = 1.0 + float(card_manager.get_aggregated_buff_totals().get("HEAL_POWER", 0.0))
+					ally.heal(int(round(float(striker.get_effective_atk() * 2) * heal_mult)))
 					_unit_cooldowns[uid] = STRIKER_ATTACK_COOLDOWN
 		"TAKE_COVER_AND_ENGAGE":
 			var cp: Variant = decision.get("cover", null)
@@ -1778,6 +1900,8 @@ func _fire_striker_shot(striker: CombatUnitScript, enemy: CombatUnitScript, uid:
 		return
 	striker.update_facing_toward(enemy.position)
 	_trigger_unit_anim(striker, "attack")
+	var shot_totals: Dictionary = card_manager.get_aggregated_buff_totals()
+	var eff_pen: int = striker.penetration_power + int(shot_totals.get("PENETRATION", 0.0))
 	var dmg: int = striker.damage_resolver.calculate_damage(striker, enemy, card_manager.get_active_buffs())
 	var def_mult: float = float(_get_terrain_mods(enemy.position).get("damage_taken_multiplier", 1.0))
 	dmg = maxi(1, int(round(float(dmg) * def_mult)))
@@ -1790,15 +1914,16 @@ func _fire_striker_shot(striker: CombatUnitScript, enemy: CombatUnitScript, uid:
 		dmg,
 		striker,
 		enemy,
-		striker.penetration_power,
+		eff_pen,
 		striker.wall_damage
 	)
 	if striker.is_aoe_attacker:
 		var splash_r: float = maxf(2.0, striker.basic_aoe_radius)
+		var aoe_mult: float = 1.0 + float(shot_totals.get("AOE_DMG", 0.0))
 		for other_e in _get_living_enemies():
 			var oe := other_e as CombatUnitScript
 			if oe != null and oe != enemy and Vector2(oe.position.x, oe.position.z).distance_to(Vector2(enemy.position.x, enemy.position.z)) <= splash_r:
-				var splash_dmg: int = maxi(1, int(round(float(dmg) * 0.60)))
+				var splash_dmg: int = maxi(1, int(round(float(dmg) * 0.60 * aoe_mult)))
 				oe.take_damage(splash_dmg, striker)
 		if feel_manager != null:
 			feel_manager.spawn_explosion_burst(enemy.position, splash_r, Color(1.0, 0.48, 0.18), 0.28)
@@ -1836,6 +1961,9 @@ func _fire_freeshot_shell(striker: CombatUnitScript, impact_pos: Vector3, uid: i
 	var splash_rad: float = maxf(2.2, striker.basic_aoe_radius)
 	var origin_pt: Vector3 = striker.position + Vector3(0.0, 0.7, 0.0)
 	var target_pt: Vector3 = impact_pos + Vector3(0.0, 0.2, 0.0)
+	var fs_totals: Dictionary = card_manager.get_aggregated_buff_totals()
+	var fs_pen: int = striker.penetration_power + int(fs_totals.get("PENETRATION", 0.0))
+	var aoe_mult: float = 1.0 + float(fs_totals.get("AOE_DMG", 0.0))
 	projectile_manager.spawn_projectile(
 		origin_pt,
 		target_pt,
@@ -1843,7 +1971,7 @@ func _fire_freeshot_shell(striker: CombatUnitScript, impact_pos: Vector3, uid: i
 		0,
 		striker,
 		null,
-		striker.penetration_power,
+		fs_pen,
 		striker.wall_damage
 	)
 	var hit_any: bool = false
@@ -1853,7 +1981,7 @@ func _fire_freeshot_shell(striker: CombatUnitScript, impact_pos: Vector3, uid: i
 			continue
 		if Vector2(eu.position.x, eu.position.z).distance_to(Vector2(impact_pos.x, impact_pos.z)) <= splash_rad:
 			var dmg: int = striker.damage_resolver.calculate_damage(striker, eu, card_manager.get_active_buffs())
-			dmg = maxi(1, int(round(float(dmg) * 0.85)))
+			dmg = maxi(1, int(round(float(dmg) * 0.85 * aoe_mult)))
 			eu.take_damage(dmg, striker)
 			hit_any = true
 	if feel_manager != null:
@@ -1987,7 +2115,8 @@ func _tick_enemy(enemy: EnemyUnitScript, delta: float, allies: Array) -> void:
 	elif dist <= eff_range and cd <= 0.0:
 		var dmg: int = enemy.damage_resolver.calculate_damage(enemy, ally, [])
 		var ally_mult: float = float(_get_terrain_mods(ally.position).get("damage_taken_multiplier", 1.0))
-		dmg = maxi(1, int(round(float(dmg) * ally_mult)))
+		var def_card_mit: float = maxf(0.2, 1.0 - float(card_manager.get_aggregated_buff_totals().get("DEF_UP", 0.0)))
+		dmg = maxi(1, int(round(float(dmg) * ally_mult * def_card_mit)))
 		var muzzle_pos: Vector3 = enemy.position + Vector3(0.0, 0.7, 0.0)
 		var impact_est: Vector3 = ally.position + Vector3(0.0, 0.7, 0.0)
 		var proj_speed: float = enemy.projectile_speed if enemy.projectile_speed > 0.0 else 18.0
@@ -2005,10 +2134,13 @@ func _tick_enemy(enemy: EnemyUnitScript, delta: float, allies: Array) -> void:
 func has_unit_los(attacker: CombatUnitScript, target: CombatUnitScript) -> bool:
 	if attacker == null or target == null or current_room_info == null or not is_instance_valid(current_room_info):
 		return true
+	var eff_pen: int = attacker.penetration_power
+	if not (attacker is EnemyUnitScript) and card_manager != null:
+		eff_pen += int(card_manager.get_aggregated_buff_totals().get("PENETRATION", 0.0))
 	var res: Dictionary = current_room_info.check_line_of_sight(
 		attacker.position + Vector3(0.0, 0.7, 0.0),
 		target.position + Vector3(0.0, 0.7, 0.0),
-		attacker.penetration_power
+		eff_pen
 	)
 	return bool(res.get("clear", true))
 
@@ -2268,6 +2400,8 @@ func _navigate_unit_toward(unit: CombatUnitScript, target_pos: Vector3, delta: f
 		return
 	var mods: Dictionary = _get_terrain_mods(unit.position)
 	var speed_mult: float = float(mods.get("speed_multiplier", 1.0))
+	if not (unit is EnemyUnitScript) and card_manager != null:
+		speed_mult *= (1.0 + float(card_manager.get_aggregated_buff_totals().get("MOVE_SPEED", 0.0)))
 	if not (unit is EnemyUnitScript) and seamless_mode and encounter_zone_manager != null and room_manager != null:
 		var cur_sec_idx: int = room_manager.get_current_room_index()
 		if cur_sec_idx > 0 and cur_sec_idx < encounter_zone_manager.sector_metadata.size():
@@ -2755,11 +2889,41 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 		caster_unit.update_facing_toward(target_pos)
 		_trigger_unit_anim(caster_unit, "ex")
 	var caster_origin: Vector3 = _get_skill_caster_origin(skill)
+	var ex_totals: Dictionary = card_manager.get_aggregated_buff_totals() if card_manager != null else {}
+	var heal_power_mult: float = 1.0 + float(ex_totals.get("HEAL_POWER", 0.0))
+	var aoe_dmg_mult: float = 1.0 + float(ex_totals.get("AOE_DMG", 0.0))
+	var pen_bonus: int = int(ex_totals.get("PENETRATION", 0.0))
+
+	if skill.effect_type == "SELF_HEAL_DEF":
+		var self_target: CombatUnitScript = caster_unit
+		if self_target == null or not is_instance_valid(self_target) or not self_target.is_alive:
+			for unit in _get_living_strikers():
+				var s := unit as CombatUnitScript
+				if s != null and s.unit_data != null and s.unit_data.id == skill.caster_id:
+					self_target = s
+					break
+		if self_target != null and is_instance_valid(self_target) and self_target.is_alive:
+			var qed_heal: int = int(round(320.0 * heal_power_mult))
+			self_target.heal(qed_heal)
+			self_target.apply_temporary_buff(1.0, 1.35, 12.0)
+			if proxy_factory != null:
+				var dname: String = self_target.unit_data.student_name if self_target.unit_data != null else self_target.name
+				proxy_factory.update_unit_hp_label(self_target, dname, self_target.current_hp, self_target.max_hp, false)
+			if health_bar_overlay != null:
+				health_bar_overlay.spawn_floating_text(self_target.position + Vector3(0.0, 1.5, 0.0), "🛡 +%d HP & +35%% DEF" % qed_heal, Color(0.42, 0.88, 1.0), true)
+			if feel_manager != null:
+				feel_manager.spawn_explosion_burst(self_target.position, 2.2, Color(0.32, 0.82, 1.0), 0.36)
+				feel_manager.trigger_feedback("SMALL", self_target.position, camera_rig)
+				feel_manager.play_sfx("heal", -6.0)
+			_update_status_banner("EX Skill Cast: %s (+%d HP & +35%% DEF!)" % [skill.name, qed_heal])
+		return
+
 	if skill.effect_type == "HEAL":
+		var ex_heal: int = int(round(450.0 * heal_power_mult))
 		for unit in _get_living_strikers():
 			var s := unit as CombatUnitScript
 			if skill.is_point_inside_aoe(caster_origin, target_pos, s.position):
-				s.heal(450)
+				s.heal(ex_heal)
 		if feel_manager != null:
 			feel_manager.spawn_explosion_burst(target_pos, maxf(1.5, skill.aoe_radius), Color(0.25, 0.95, 0.55), 0.36)
 			feel_manager.trigger_feedback("SMALL", target_pos, camera_rig)
@@ -2768,13 +2932,14 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 		return
 
 	if skill.effect_type == "HEAL_BUFF":
+		var abuff_heal: int = int(round(360.0 * heal_power_mult))
 		for unit in _get_living_strikers():
 			var s := unit as CombatUnitScript
 			if skill.is_point_inside_aoe(caster_origin, target_pos, s.position):
-				s.heal(360)
+				s.heal(abuff_heal)
 				s.apply_temporary_buff(1.20, 1.20, 12.0)
 				if health_bar_overlay != null:
-					health_bar_overlay.spawn_floating_text(s.position + Vector3(0.0, 1.5, 0.0), "📦 +360 & +20% ATK/DEF", Color(0.45, 0.95, 1.0), true)
+					health_bar_overlay.spawn_floating_text(s.position + Vector3(0.0, 1.5, 0.0), "📦 +%d & +20%% ATK/DEF" % abuff_heal, Color(0.45, 0.95, 1.0), true)
 		if feel_manager != null:
 			feel_manager.spawn_explosion_burst(target_pos, maxf(1.5, skill.aoe_radius), Color(0.32, 0.88, 1.0), 0.38)
 			feel_manager.trigger_feedback("SMALL", target_pos, camera_rig)
@@ -2804,6 +2969,7 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 			feel_manager.play_sfx("explosion", -4.0)
 
 	# 1. Resolve structural damage / wall breaching inside skill AoE
+	var eff_skill_pen: int = skill.penetration_power + pen_bonus
 	var breached_count: int = 0
 	if current_room_info != null and skill.wall_damage > 0:
 		var all_walls: Array = current_room_info.get_all_battlefield_walls() if current_room_info.has_method(&"get_all_battlefield_walls") else current_room_info.get_wall_obstacles()
@@ -2820,7 +2986,7 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 				hits_wall = wall.intersects_point_xz(target_pos, skill.aoe_radius)
 			if hits_wall:
 				var was_intact: bool = not wall.is_destroyed
-				wall.take_structural_damage(skill.wall_damage, skill.penetration_power)
+				wall.take_structural_damage(skill.wall_damage, eff_skill_pen)
 				if was_intact and wall.is_destroyed:
 					breached_count += 1
 					if encounter_zone_manager != null:
@@ -2838,16 +3004,28 @@ func _on_ex_skill_activated(skill: SkillData, target_pos: Vector3) -> void:
 			feel_manager.trigger_feedback("LARGE", target_pos, camera_rig)
 
 	# 2. Resolve damage to enemies inside AoE (honoring LOS & pierce attenuation)
+	var base_ex_dmg: int = 650
+	match skill.id:
+		"ex_ishboshet":
+			base_ex_dmg = 980
+		"ex_sweet_finale":
+			base_ex_dmg = 920
+		"ex_piercing_gourmet":
+			base_ex_dmg = 840
+		"ex_minigun_sweep":
+			base_ex_dmg = 720
+		"ex_railgun_beam":
+			base_ex_dmg = 720
 	for unit in _get_living_enemies():
 		var e := unit as CombatUnitScript
 		if not skill.is_point_inside_aoe(caster_origin, target_pos, e.position):
 			continue
-		var final_dmg: int = 650
+		var final_dmg: int = maxi(1, int(round(float(base_ex_dmg) * aoe_dmg_mult)))
 		if current_room_info != null:
 			var los_info: Dictionary = current_room_info.check_line_of_sight(
 				caster_origin + Vector3(0.0, 0.7, 0.0),
 				e.position + Vector3(0.0, 0.7, 0.0),
-				skill.penetration_power
+				eff_skill_pen
 			)
 			var is_clear: bool = bool(los_info.get("clear", true))
 			if skill.requires_los and not skill.pierce_walls and not is_clear:

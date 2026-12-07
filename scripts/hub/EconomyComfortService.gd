@@ -30,7 +30,7 @@ const WORK_SHIFTS: Dictionary = {
 		"description": "Phê duyệt công văn và báo cáo chi tiêu ngắn tại bàn làm việc (0 nguyên liệu).",
 		"ap_cost": 15,
 		"hours": 1.0,
-		"base_credits": 450,
+		"base_credits": 700,
 	},
 	"long_shift": {
 		"shift_id": "long_shift",
@@ -38,7 +38,7 @@ const WORK_SHIFTS: Dictionary = {
 		"description": "Tổng hợp ngân sách Schale, rà soát hồ sơ các câu lạc bộ (0 nguyên liệu).",
 		"ap_cost": 30,
 		"hours": 2.5,
-		"base_credits": 1050,
+		"base_credits": 1500,
 	},
 }
 
@@ -70,6 +70,17 @@ const DINING_VENUE_RULES: Dictionary = {
 		"bonus_hp_mult": 0.0,
 		"bonus_def_mult": 0.04,
 		"flavor_note": "Thiên đường đồ ngọt chuẩn gu học sinh Trinity!",
+	},
+	"gehenna_gourmet_stall": {
+		"venue_name": "Quán Mì Cay Ẩm thực Gehenna",
+		"preferred_schools": ["GEHENNA"],
+		"preferred_clubs": ["Gourmet Research Society"],
+		"preferred_foods": ["gehenna_hot_spice", "ramen", "bento"],
+		"bonus_bond_exp": 15,
+		"bonus_atk_mult": 0.05,
+		"bonus_hp_mult": 0.03,
+		"bonus_def_mult": 0.0,
+		"flavor_note": "Hương vị cay bùng nổ đúng gu CLB Nghiên cứu Ẩm thực Gehenna!",
 	},
 }
 
@@ -449,6 +460,10 @@ func _normalize_venue_id(raw_id: String) -> String:
 	var clean: String = raw_id.strip_edges().to_lower()
 	if clean == "shiba_seki_ramen":
 		return "shiba_ramen"
+	if clean == "trinity_tea_sweets":
+		return "trinity_sweets_cafe"
+	if clean == "gehenna_spice_market":
+		return "gehenna_gourmet_stall"
 	return clean
 
 func _format_penalty_message(template: String, hours_done: float, quota_hours: float, summary_txt: String) -> String:

@@ -125,7 +125,7 @@ func _run_tests() -> void:
 					return
 			for sid in all_builtin:
 				var loc: String = str(sched.get_student_location(sid, day, sess, ctx_base))
-				var valid_loc: bool = loc == "SCHALE_OFFICE" or loc == "abydos_academy" or loc == "HOME_CAMPUS:TRINITY" or loc == "HOME_CAMPUS:MILLENNIUM"
+				var valid_loc: bool = loc == "SCHALE_OFFICE" or loc == "abydos_academy" or loc == "millennium_tower" or loc == "trinity_campus" or loc == "gehenna_district" or loc == "HOME_CAMPUS:TRINITY" or loc == "HOME_CAMPUS:MILLENNIUM"
 				if not check(valid_loc, "Student '%s' must resolve to a single valid location, got '%s'" % [sid, loc]):
 					_restore_autoloads(save_mgr, dcm, settings_mgr, mod_loader, ztm, orig_save_state, orig_day, orig_hour, orig_ap, orig_max_ap, orig_max_students, orig_sync, orig_ml_root)
 					return

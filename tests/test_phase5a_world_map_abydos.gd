@@ -156,7 +156,7 @@ func _run_tests() -> void:
 		return
 	if not check(is_equal_approx(world_cat_script.get_travel_hours("schale_building", "abydos_academy"), 0.5), "Cross-district travel Schale <-> Abydos must cost +0.5h"):
 		return
-	if not check(not bool(world_cat_script.get_zone_def("gehenna_district").get("unlocked", true)), "Gehenna preview district must be locked"):
+	if not check(bool(world_cat_script.get_zone_def("gehenna_district").get("unlocked", false)), "Gehenna district must be unlocked in Sub-project 4"):
 		return
 
 	var phone_packed := load("res://scenes/ui/phone_os.tscn") as PackedScene
@@ -169,8 +169,8 @@ func _run_tests() -> void:
 	if not check(phone.find_child("MapPin_abydos_academy", true, false) != null and phone.find_child("MapPin_gehenna_district", true, false) != null, "PhoneOS MapCanvas must populate 2D pin buttons"):
 		_cleanup_node(phone)
 		return
-	phone.select_map_zone("gehenna_district", dcm)
-	if not check(not phone.request_fast_travel("gehenna_district", "", dcm), "Locked district must reject fast travel"):
+	phone.select_map_zone("locked_unknown_zone", dcm)
+	if not check(not phone.request_fast_travel("locked_unknown_zone", "", dcm), "Locked/unknown district must reject fast travel"):
 		_cleanup_node(phone)
 		return
 

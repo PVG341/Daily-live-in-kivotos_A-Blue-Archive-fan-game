@@ -41,6 +41,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="RamenPanel" type="PanelContainer" parent="CenterContainer"]
+clip_contents = true
 custom_minimum_size = Vector2(900, 540)
 layout_mode = 2
 
@@ -52,28 +53,54 @@ mouse_filter = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/RamenPanel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/RamenPanel/VBoxContainer"]
+[node name="HeaderBannerPanel" type="PanelContainer" parent="CenterContainer/RamenPanel/VBoxContainer"]
+layout_mode = 2
+
+[node name="HeaderVBox" type="VBoxContainer" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ShopBadgeLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel/HeaderVBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "✦ DINING VENUE ✦"
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel/HeaderVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="RamenTitleLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderRow"]
+[node name="RamenTitleLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel/HeaderVBox/HeaderRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"SchaleTitleLabel"
 text = "SHIBA SEKI RAMEN  //  QUÁN MÌ SA MẠC ABYDOS"
 
-[node name="RamenCreditsLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderRow"]
+[node name="RamenCreditsLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel/HeaderVBox/HeaderRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.45, 0.05, 1)
 theme_override_font_size = 17
 text = "Số dư: 0 Credits  •  AP: 100/100"
 
-[node name="CloseRamenButton" type="Button" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderRow"]
+[node name="CloseRamenButton" type="Button" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel/HeaderVBox/HeaderRow"]
 custom_minimum_size = Vector2(110, 36)
 layout_mode = 2
 text = "[ESC] Đóng"
+
+[node name="ShopSubtitleLabel" type="Label" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel/HeaderVBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Quán ăn đặc trưng"
+
+[node name="ShopBannerRect" type="TextureRect" parent="CenterContainer/RamenPanel/VBoxContainer/HeaderBannerPanel/HeaderVBox"]
+visible = false
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 6
 
 [node name="DineInPanel" type="PanelContainer" parent="CenterContainer/RamenPanel/VBoxContainer"]
 layout_mode = 2

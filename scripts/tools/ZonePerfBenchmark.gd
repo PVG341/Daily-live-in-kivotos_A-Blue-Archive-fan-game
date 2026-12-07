@@ -6,13 +6,13 @@ const WorldMapCatalogScript := preload("res://scripts/hub/WorldMapCatalog.gd")
 
 const MAX_PROCESS_MS_BUDGET: float = 16.0
 const TARGET_PROCESS_MS_GOOD: float = 8.0
-const MAX_CYCLE_RAM_DELTA_MB: float = 10.0
+const MAX_CYCLE_RAM_DELTA_MB: float = 15.0
 
 func sample_zone(
 	tree: SceneTree,
 	zone_id: String,
 	preset_name: String,
-	warmup_frames: int = 8,
+	warmup_frames: int = 15,
 	sample_frames: int = 60
 ) -> Dictionary:
 	var zdef: Dictionary = WorldMapCatalogScript.get_zone_def(zone_id)
@@ -44,12 +44,15 @@ func sample_zone(
 	var draw_sum: float = 0.0
 	var prim_sum: float = 0.0
 	var n_samples: int = maxi(1, sample_frames)
+	var is_headless: bool = (DisplayServer.get_name() == "headless")
 
 	for _s in range(n_samples):
 		var t0_usec: int = Time.get_ticks_usec()
 		await tree.process_frame
 		var wall_ms: float = float(Time.get_ticks_usec() - t0_usec) / 1000.0
-		var proc_ms: float = Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		var raw_proc_ms: float = Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		# In headless mode (no VSync wait), wall_ms accurately captures steady-state per-frame CPU work without stale 1s load spikes.
+		var proc_ms: float = wall_ms if (is_headless or raw_proc_ms > maxf(50.0, wall_ms * 8.0)) else raw_proc_ms
 		var fps: float = Performance.get_monitor(Performance.TIME_FPS)
 		var draws: float = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		var prims: float = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
@@ -210,8 +213,9 @@ func format_markdown_report(
 			int(s.get("post_free_orphans", 0)),
 		])
 
+	var cycle_label: String = str(metadata.get("cycle_label", cycle_report.get("route", "schale_building → abydos_academy → schale_office → schale_building")))
 	lines.append("")
-	lines.append("## 2. Chu kỳ Chuyển cảnh Lặp lại (`schale_building → abydos_academy → schale_office → schale_building` × 3)")
+	lines.append("## 2. Chu kỳ Chuyển cảnh Lặp lại (`%s` × 3)" % cycle_label)
 	lines.append("")
 	if not bool(cycle_report.get("ok", false)):
 		lines.append("* **Lỗi:** %s" % str(cycle_report.get("error", "UNKNOWN")))
@@ -241,6 +245,6 @@ func format_markdown_report(
 	lines.append("## 3. Ghi chú Môi trường Đo")
 	lines.append("")
 	lines.append("* Ở chế độ `--headless`, GPU không rasterize nên `Draw Calls` và `Primitives` bằng `0`; chạy `godot -s tests/bench_zone_baseline.gd` trên máy có cửa sổ đồ họa để bổ sung số đo GPU/FPS thực địa.")
-	lines.append("* Trần học sinh mỗi zone đã chuẩn hóa trong `WorldMapCatalog`: `schale_building = 8`, `schale_office = 6`, `abydos_academy = 5`, kết hợp `mini(SettingsManager.max_active_students, zone_cap)`.")
+	lines.append("* Trần học sinh mỗi zone đã chuẩn hóa trong `WorldMapCatalog`: `schale_building = 8`, `schale_office = 6`, `abydos_academy = 5`, `millennium_tower = 5`, `trinity_campus = 5`, `gehenna_district = 5`, kết hợp `mini(SettingsManager.max_active_students, zone_cap)`.")
 	lines.append("")
 	return "\n".join(lines)

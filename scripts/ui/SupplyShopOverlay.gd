@@ -3,6 +3,7 @@ class_name SupplyShopOverlay
 extends Control
 
 const HubCatalogServiceScript := preload("res://scripts/hub/HubCatalogService.gd")
+const ShopUIThemeApplierScript := preload("res://scripts/ui/ShopUIThemeApplier.gd")
 const ItemRowPrefab := preload("res://scenes/ui/components/item_action_row.tscn")
 
 signal shop_closed()
@@ -11,6 +12,7 @@ signal item_purchased(item_id: String, price: int)
 var is_open: bool = false
 var active_category: String = "ALL"
 var active_shop_id: String = "angel24"
+var last_theme_result: Dictionary = {}
 
 var _catalog := HubCatalogServiceScript.new()
 var _static_wired: bool = false
@@ -28,13 +30,17 @@ func open_shop(save_mgr_override: Node = null, shop_id: String = "angel24", mod_
 	visible = true
 	var ml: Node = _resolve_mod_loader(mod_loader_override)
 	var meta: Dictionary = _catalog.get_shop_meta(active_shop_id, ml)
+	last_theme_result = ShopUIThemeApplierScript.apply_shop_theme(self, meta)
+	var ui_var: Variant = meta.get("ui_theme", {})
+	var ui_dict: Dictionary = (ui_var as Dictionary) if (ui_var is Dictionary) else {}
 	var title_lbl := find_child("ShopTitleLabel", true, false) as Label
-	if title_lbl != null:
+	if title_lbl != null and str(ui_dict.get("header_title", "")).strip_edges().is_empty():
 		title_lbl.text = str(meta.get("name", "CỬA HÀNG TIẾP TẾ"))
 	var status_lbl := find_child("ShopStatusLabel", true, false) as Label
 	if status_lbl != null:
-		status_lbl.text = str(meta.get("greeting", "Chọn vật phẩm để mua bằng Credits kiếm được từ Làm việc & Phó bản."))
-		status_lbl.modulate = Color(0.18, 0.34, 0.52)
+		var custom_greet: String = str(ui_dict.get("clerk_greeting", "")).strip_edges()
+		status_lbl.text = custom_greet if not custom_greet.is_empty() else str(meta.get("greeting", "Chọn vật phẩm để mua bằng Credits kiếm được từ Làm việc & Phó bản."))
+		status_lbl.modulate = Color(0.75, 0.90, 1.0) if bool(last_theme_result.get("dark_panel", false)) else Color(0.18, 0.34, 0.52)
 	refresh_shop(save_mgr_override, ml)
 
 func close_shop() -> void:

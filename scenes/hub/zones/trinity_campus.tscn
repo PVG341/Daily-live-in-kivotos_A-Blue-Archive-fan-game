@@ -1,0 +1,474 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hub/HubSceneController.gd" id="1_hub_ctrl"]
+[ext_resource type="PackedScene" path="res://scenes/hub/player_sensei.tscn" id="2_sensei"]
+[ext_resource type="Script" path="res://scripts/hub/ShittimChestSpaceManager.gd" id="3_shittim"]
+[ext_resource type="Script" path="res://scripts/hub/InteractiveDoor.gd" id="4_door"]
+[ext_resource type="Script" path="res://scripts/hub/FloorVisibilityZone.gd" id="5_vis_zone"]
+[ext_resource type="Script" path="res://scripts/hub/HubStationInteractable.gd" id="6_station"]
+[ext_resource type="Script" path="res://scripts/hub/DistrictClerkNPC.gd" id="7_clerk"]
+[ext_resource type="Script" path="res://scripts/hub/DailyPickupItem.gd" id="8_pickup"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="9_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/phone_os.tscn" id="10_phone"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="11_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="12_settings"]
+[ext_resource type="PackedScene" path="res://scenes/ui/mod_manager_menu.tscn" id="13_mods"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_trinity"]
+sky_top_color = Color(0.28, 0.62, 0.94, 1)
+sky_horizon_color = Color(0.95, 0.92, 0.86, 1)
+ground_bottom_color = Color(0.32, 0.52, 0.34, 1)
+ground_horizon_color = Color(0.88, 0.86, 0.78, 1)
+
+[sub_resource type="Sky" id="Sky_trinity"]
+sky_material = SubResource("ProceduralSkyMaterial_trinity")
+
+[sub_resource type="Environment" id="Environment_trinity"]
+background_mode = 2
+sky = SubResource("Sky_trinity")
+ambient_light_source = 3
+ambient_light_energy = 0.76
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_garden_grass"]
+albedo_color = Color(0.40, 0.64, 0.38, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cream_stone"]
+albedo_color = Color(0.96, 0.93, 0.86, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gold_brass"]
+albedo_color = Color(0.90, 0.70, 0.24, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rose_pastel"]
+albedo_color = Color(0.94, 0.56, 0.72, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_garden_hedge"]
+albedo_color = Color(0.24, 0.48, 0.26, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dark_oak"]
+albedo_color = Color(0.42, 0.26, 0.16, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bus_stop"]
+size = Vector3(2.8, 2.2, 2.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_taskboard"]
+size = Vector3(2.6, 2.2, 1.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sofa"]
+size = Vector3(2.4, 1.5, 1.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_door_trigger"]
+size = Vector3(4.2, 3.0, 4.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_vis_zone"]
+size = Vector3(19.5, 4.5, 13.5)
+
+[node name="TrinityCampus" type="Node3D"]
+script = ExtResource("1_hub_ctrl")
+hud_path = NodePath("UIContainer/HUD")
+sensei_path = NodePath("Sensei")
+phone_os_path = NodePath("UIContainer/PhoneOS")
+pause_menu_path = NodePath("UIContainer/PauseMenu")
+settings_menu_path = NodePath("UIContainer/SettingsMenu")
+mod_manager_path = NodePath("UIContainer/ModManagerMenu")
+shittim_chest_path = NodePath("ShittimChestSpaceManager")
+zone_id_override = "trinity_campus"
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_trinity")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, 0.353553, -0.353553, 0, 0.707107, 0.707107, 0.5, -0.612372, 0.612372, 0, 14, 6)
+light_color = Color(1, 0.96, 0.90, 1)
+light_energy = 1.22
+shadow_enabled = true
+
+[node name="TrinityGarden" type="Node3D" parent="."]
+
+[node name="GardenLawnFloor" type="CSGBox3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 2)
+use_collision = true
+size = Vector3(46, 0.3, 46)
+material = SubResource("StandardMaterial3D_garden_grass")
+
+[node name="StoneAvenue" type="CSGBox3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 18.5)
+use_collision = true
+size = Vector3(46, 0.04, 6)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="CourtyardPromenade" type="CSGBox3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 14)
+use_collision = true
+size = Vector3(42, 0.08, 3)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="CathedralWalkway" type="CSGBox3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 4)
+use_collision = true
+size = Vector3(4.5, 0.04, 17)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="HedgeRow_West" type="CSGBox3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17.5, 0.75, 2)
+use_collision = true
+size = Vector3(2.2, 1.5, 18)
+material = SubResource("StandardMaterial3D_garden_hedge")
+
+[node name="HedgeRow_East" type="CSGBox3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.5, 0.75, 2)
+use_collision = true
+size = Vector3(2.2, 1.5, 18)
+material = SubResource("StandardMaterial3D_garden_hedge")
+
+[node name="BusStopShelter" type="Node3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0, 14.8)
+
+[node name="Canopy" type="CSGBox3D" parent="TrinityGarden/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 0)
+use_collision = true
+size = Vector3(3.6, 0.16, 1.8)
+material = SubResource("StandardMaterial3D_gold_brass")
+
+[node name="PillarL" type="CSGBox3D" parent="TrinityGarden/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1.35, -0.6)
+use_collision = true
+size = Vector3(0.16, 2.7, 0.16)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="PillarR" type="CSGBox3D" parent="TrinityGarden/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.35, -0.6)
+use_collision = true
+size = Vector3(0.16, 2.7, 0.16)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="Bench" type="CSGBox3D" parent="TrinityGarden/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, -0.35)
+use_collision = true
+size = Vector3(2.2, 0.4, 0.6)
+material = SubResource("StandardMaterial3D_dark_oak")
+
+[node name="BusSignLabel" type="Label3D" parent="TrinityGarden/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.15, 0.85)
+text = "🚌 TRẠM XE BUÝT TRINITY"
+font_size = 34
+modulate = Color(1, 0.96, 0.86, 1)
+outline_modulate = Color(0.32, 0.14, 0.24, 1)
+
+[node name="TrinityBusStopStation" type="Area3D" parent="TrinityGarden/BusStopShelter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0.7)
+script = ExtResource("6_station")
+station_type = "BUS_STOP"
+interaction_prompt = "[E] Trạm Xe buýt Trinity (Mở Bản đồ Kivotos)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TrinityGarden/BusStopShelter/TrinityBusStopStation"]
+shape = SubResource("BoxShape3D_bus_stop")
+
+[node name="SweetsCafeStall" type="Node3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.4, 0, 10.6)
+
+[node name="StallFloor" type="CSGBox3D" parent="TrinityGarden/SweetsCafeStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+use_collision = true
+size = Vector3(5.2, 0.08, 3.8)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="SweetsCounter" type="CSGBox3D" parent="TrinityGarden/SweetsCafeStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 1.1)
+use_collision = true
+size = Vector3(4.2, 1.0, 0.8)
+material = SubResource("StandardMaterial3D_dark_oak")
+
+[node name="StallAwning" type="CSGBox3D" parent="TrinityGarden/SweetsCafeStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.3)
+use_collision = true
+size = Vector3(5.0, 0.22, 3.2)
+material = SubResource("StandardMaterial3D_rose_pastel")
+
+[node name="StallPostL" type="CSGBox3D" parent="TrinityGarden/SweetsCafeStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 1.4, 1.3)
+use_collision = true
+size = Vector3(0.18, 2.8, 0.18)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="StallPostR" type="CSGBox3D" parent="TrinityGarden/SweetsCafeStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 1.4, 1.3)
+use_collision = true
+size = Vector3(0.18, 2.8, 0.18)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="CafeSignLabel" type="Label3D" parent="TrinityGarden/SweetsCafeStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.35, 1.65)
+text = "🍰 TIỆM BÁNH TRÀ TRINITY"
+font_size = 36
+modulate = Color(1, 0.94, 0.96, 1)
+outline_modulate = Color(0.42, 0.12, 0.26, 1)
+
+[node name="TrinitySweetsClerkNPC" type="Area3D" parent="TrinityGarden/SweetsCafeStall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0.1)
+script = ExtResource("7_clerk")
+clerk_id = "trinity_sweets_clerk"
+clerk_display_name = "Thủ quỹ Tiệm Bánh Trinity"
+header_title = "TRINITY SWEETS  •  TIỆM BÁNH TRÀ SAU GIỜ HỌC"
+shop_button_text = "🍰 Tiệc Trà Bánh / Mua Đặc sản Trinity"
+clerk_mode = "DINING"
+shop_or_venue_id = "trinity_sweets_cafe"
+quest_giver_id = "kazusa"
+nameplate_text = "✦ Trinity Tea & Sweets ✦"
+primary_color = Color(0.56, 0.18, 0.36, 1)
+accent_color = Color(0.96, 0.56, 0.76, 1)
+halo_color = Color(0.98, 0.76, 0.42, 1)
+greeting_morning = "Chào buổi sáng Sensei! Hồng trà Trinity mới pha và macaron tươi vừa bày lên quầy đấy ạ."
+greeting_afternoon = "Giờ trà chiều ở Trinity rồi Sensei! Mời thầy ngồi thưởng bánh ngọt cùng Hội Đồ Ngọt nha!"
+greeting_evening = "Hoàng hôn sân vườn thanh bình quá Sensei nhỉ? Làm một tách trà nóng nghỉ chân nhé!"
+greeting_night = "Quán vẫn giữ phần bánh ngọt cho Sensei nếu thầy ghé khuya đấy ạ!"
+farewell_line = "Chúc Sensei có một buổi chiều ngọt ngào và bình yên tại Kivotos!"
+
+[node name="TrinityGate" type="Node3D" parent="TrinityGarden"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9.2)
+
+[node name="GatePillar_W" type="CSGBox3D" parent="TrinityGarden/TrinityGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 2.2, 0)
+use_collision = true
+size = Vector3(0.9, 4.4, 0.9)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="GatePillar_E" type="CSGBox3D" parent="TrinityGarden/TrinityGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 2.2, 0)
+use_collision = true
+size = Vector3(0.9, 4.4, 0.9)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="GateLintel" type="CSGBox3D" parent="TrinityGarden/TrinityGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.45, 0)
+use_collision = true
+size = Vector3(7.6, 0.65, 1.1)
+material = SubResource("StandardMaterial3D_gold_brass")
+
+[node name="GateLabel" type="Label3D" parent="TrinityGarden/TrinityGate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.75, 0.55)
+text = "✦ HỌC VIỆN TỔNG HỢP TRINITY ✦"
+font_size = 40
+modulate = Color(1, 0.96, 0.86, 1)
+outline_modulate = Color(0.32, 0.18, 0.10, 1)
+
+[node name="DailyPickups" type="Node3D" parent="."]
+
+[node name="Pickup_Tea1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, 7.2)
+script = ExtResource("8_pickup")
+pickup_id = "trinity_tea_1"
+item_id = "trinity_black_tea"
+item_display_name = "Hồng trà Thượng hạng Trinity"
+quantity = 1
+accent_color = Color(0.95, 0.52, 0.36, 1)
+
+[node name="Pickup_Sweets1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.2, 0, 3.8)
+script = ExtResource("8_pickup")
+pickup_id = "trinity_sweets_1"
+item_id = "trinity_sweets_box"
+item_display_name = "Hộp Bánh Ngọt Trinity"
+quantity = 1
+accent_color = Color(0.98, 0.62, 0.82, 1)
+
+[node name="Pickup_Fabric1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.4, 0, 0.6)
+script = ExtResource("8_pickup")
+pickup_id = "trinity_fabric_1"
+item_id = "fabric"
+item_display_name = "Vải Lụa Hội Trà"
+quantity = 2
+accent_color = Color(0.88, 0.92, 1, 1)
+
+[node name="Pickup_Flower1" type="Area3D" parent="DailyPickups"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.8, 0, -2.2)
+script = ExtResource("8_pickup")
+pickup_id = "trinity_flower_1"
+item_id = "gift_flower_bouquet"
+item_display_name = "Bó hoa Vườn Trinity"
+quantity = 1
+accent_color = Color(1, 0.78, 0.88, 1)
+
+[node name="TrinityHallBuilding" type="Node3D" parent="."]
+
+[node name="HallFloor" type="CSGBox3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, -11)
+use_collision = true
+size = Vector3(20, 0.14, 14)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="HallBackWall" type="CSGBox3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, -18)
+use_collision = true
+size = Vector3(20, 4.6, 0.3)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="HallWestWall" type="CSGBox3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 2.3, -11)
+use_collision = true
+size = Vector3(0.3, 4.6, 14)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="HallEastWall" type="CSGBox3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 2.3, -11)
+use_collision = true
+size = Vector3(0.3, 4.6, 14)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="HallFrontWall_W" type="CSGBox3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.75, 2.3, -4)
+use_collision = true
+size = Vector3(8.5, 4.6, 0.3)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="HallFrontWall_E" type="CSGBox3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.75, 2.3, -4)
+use_collision = true
+size = Vector3(8.5, 4.6, 0.3)
+material = SubResource("StandardMaterial3D_cream_stone")
+
+[node name="HallFrontHeader" type="CSGBox3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.85, -4)
+use_collision = true
+size = Vector3(3.0, 1.5, 0.3)
+material = SubResource("StandardMaterial3D_gold_brass")
+
+[node name="TrinityMainDoor" type="Node3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
+
+[node name="DoorLeaf" type="CSGBox3D" parent="TrinityHallBuilding/TrinityMainDoor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+use_collision = true
+size = Vector3(3.0, 3.1, 0.16)
+material = SubResource("StandardMaterial3D_dark_oak")
+
+[node name="DoorTrigger" type="Area3D" parent="TrinityHallBuilding/TrinityMainDoor"]
+script = ExtResource("4_door")
+target_door_path = NodePath("../DoorLeaf")
+slide_offset = Vector3(-2.9, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TrinityHallBuilding/TrinityMainDoor/DoorTrigger"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("BoxShape3D_door_trigger")
+
+[node name="HallLight" type="OmniLight3D" parent="TrinityHallBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.1, -11.5)
+light_color = Color(1, 0.94, 0.86, 1)
+light_energy = 1.4
+omni_range = 15.0
+
+[node name="HallVisibilityZone" type="Area3D" parent="TrinityHallBuilding"]
+script = ExtResource("5_vis_zone")
+target_node_paths = Array[NodePath]([NodePath("../HallLight")])
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TrinityHallBuilding/HallVisibilityZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, -11)
+shape = SubResource("BoxShape3D_vis_zone")
+
+[node name="HallInterior" type="Node3D" parent="TrinityHallBuilding"]
+
+[node name="TeaPartyTable" type="CSGBox3D" parent="TrinityHallBuilding/HallInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, -11.8)
+use_collision = true
+size = Vector3(4.2, 0.8, 1.8)
+material = SubResource("StandardMaterial3D_dark_oak")
+
+[node name="HallSignLabel" type="Label3D" parent="TrinityHallBuilding/HallInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, -17.7)
+text = "✦ LỄ ĐƯỜNG TIỆC TRÀ TRINITY ✦"
+font_size = 38
+modulate = Color(1, 0.96, 0.88, 1)
+outline_modulate = Color(0.32, 0.14, 0.24, 1)
+
+[node name="TaskboardMesh" type="CSGBox3D" parent="TrinityHallBuilding/HallInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 1.45, -16.8)
+use_collision = true
+size = Vector3(3.2, 1.8, 0.18)
+material = SubResource("StandardMaterial3D_gold_brass")
+
+[node name="TaskboardLabel" type="Label3D" parent="TrinityHallBuilding/HallInterior/TaskboardMesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0.12)
+text = "📋 BẢNG ỦY THÁC TRINITY\nTuần tra Vườn Thánh đường"
+font_size = 26
+
+[node name="TrinityTaskboardStation" type="Area3D" parent="TrinityHallBuilding/HallInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.8, 0.8, -15.4)
+script = ExtResource("6_station")
+station_type = "DISTRICT_TASKBOARD"
+payload_id = "trinity_cathedral_patrol"
+interaction_prompt = "[E] Bảng Ủy thác Trinity (Tuần tra Vườn Thánh đường)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TrinityHallBuilding/HallInterior/TrinityTaskboardStation"]
+shape = SubResource("BoxShape3D_taskboard")
+
+[node name="HallSofaMesh" type="CSGBox3D" parent="TrinityHallBuilding/HallInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 0.45, -14.8)
+use_collision = true
+size = Vector3(2.8, 0.9, 1.2)
+material = SubResource("StandardMaterial3D_rose_pastel")
+
+[node name="TrinityRestSofaStation" type="Area3D" parent="TrinityHallBuilding/HallInterior"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 0.7, -14.0)
+script = ExtResource("6_station")
+station_type = "REST_SOFA"
+interaction_prompt = "[E] Ghế Nghỉ Lễ đường Trinity (Nghỉ ngơi / Qua ngày)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TrinityHallBuilding/HallInterior/TrinityRestSofaStation"]
+shape = SubResource("BoxShape3D_sofa")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="Spawn_default" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.1, 17.6)
+
+[node name="Spawn_bus_stop" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.1, 17.6)
+
+[node name="Spawn_trinity_courtyard" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 4.8)
+
+[node name="Spawn_trinity_sweets" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.4, 0.1, 13.8)
+
+[node name="Spawn_trinity_hall" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -9.2)
+
+[node name="VisitorSpots" type="Node3D" parent="."]
+
+[node name="Spot_01" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-2.8, 0, -9.8)
+rotation = Vector3(0, 2.19105, 0)
+
+[node name="Spot_02" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(2.8, 0, -9.8)
+rotation = Vector3(0, -2.19105, 0)
+
+[node name="Spot_03" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.4, 0, -14)
+rotation = Vector3(0, 0.99647, 0)
+
+[node name="Spot_04" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(-3.6, 0, 3.2)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="Spot_05" type="Marker3D" parent="VisitorSpots"]
+position = Vector3(3.6, 0, 3.2)
+rotation = Vector3(0, -1.5708, 0)
+
+[node name="Sensei" parent="." instance=ExtResource("2_sensei")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, 0.1, 17.6)
+
+[node name="ShittimChestSpaceManager" type="Node" parent="."]
+script = ExtResource("3_shittim")
+
+[node name="UIContainer" type="CanvasLayer" parent="."]
+
+[node name="HUD" parent="UIContainer" instance=ExtResource("9_hud")]
+
+[node name="PhoneOS" parent="UIContainer" instance=ExtResource("10_phone")]
+
+[node name="PauseMenu" parent="UIContainer" instance=ExtResource("11_pause")]
+
+[node name="SettingsMenu" parent="UIContainer" instance=ExtResource("12_settings")]
+
+[node name="ModManagerMenu" parent="UIContainer" instance=ExtResource("13_mods")]
