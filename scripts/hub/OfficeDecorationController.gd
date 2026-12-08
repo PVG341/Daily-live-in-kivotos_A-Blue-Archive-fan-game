@@ -5,6 +5,7 @@ extends Node3D
 const OfficeDecoratorScript := preload("res://scripts/hub/OfficeDecorator.gd")
 const HubCatalogServiceScript := preload("res://scripts/hub/HubCatalogService.gd")
 const FurnitureMeshFactoryScript := preload("res://scripts/hub/FurnitureMeshFactory.gd")
+const CelShadingApplierScript := preload("res://scripts/core/CelShadingApplier.gd")
 
 enum BuildTool { PLACE, SELECT_MOVE, REMOVE }
 
@@ -516,6 +517,15 @@ func _spawn_placed_node(data: FurnitureData, cell: Vector2i, rot_deg: int) -> vo
 	f_node.rotation_degrees.y = float(-rot_deg)
 	_placed_root.add_child(f_node)
 	_placed_nodes_by_origin[cell] = f_node
+	var sm: Node = get_node_or_null("/root/SettingsManager") if is_inside_tree() else null
+	var cel_on: bool = true
+	var tier: String = "MEDIUM"
+	if sm != null and is_instance_valid(sm):
+		if &"cel_shading_enabled" in sm:
+			cel_on = bool(sm.get(&"cel_shading_enabled"))
+		if &"active_preset" in sm:
+			tier = str(sm.get(&"active_preset"))
+	CelShadingApplierScript.apply_to_environment_subtree(f_node, cel_on, tier)
 
 func _rebuild_ghost_preview() -> void:
 	_clear_ghost()

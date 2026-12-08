@@ -226,12 +226,15 @@ func apply_cel_to_visual_root(vis_root: Node, settings_override: Node = null) ->
 			sm = ml.root.get_node_or_null("SettingsManager")
 	var cel_on: bool = true
 	var outline_on: bool = true
+	var tier: String = ""
 	if sm != null and is_instance_valid(sm):
 		if &"cel_shading_enabled" in sm:
 			cel_on = bool(sm.get(&"cel_shading_enabled"))
 		if &"outline_enabled" in sm:
 			outline_on = bool(sm.get(&"outline_enabled"))
-	CelShadingApplierScript.apply_to_subtree(vis_root, cel_on, outline_on)
+		if &"active_preset" in sm:
+			tier = str(sm.get(&"active_preset"))
+	CelShadingApplierScript.apply_to_subtree(vis_root, cel_on, outline_on, tier)
 
 ## Attaches a metallic frontal ballistic riot-shield mesh inside VisualRoot/FacingPivot.
 func attach_front_shield_visual(unit: Node3D, scale_factor: float = 1.0, facing: Vector3 = Vector3(0.0, 0.0, -1.0)) -> void:

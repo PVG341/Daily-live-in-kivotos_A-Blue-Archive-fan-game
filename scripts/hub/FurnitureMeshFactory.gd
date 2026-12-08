@@ -39,8 +39,15 @@ static func build_furniture_node(
 		"potted_ficus":
 			_add_box(visual, Vector3(0.46, 0.42, 0.46), Vector3(0.0, 0.21, 0.0), mat_light)
 			_add_box(visual, Vector3(0.14, 0.55, 0.14), Vector3(0.0, 0.68, 0.0), mat_wood)
-			_add_sphere(visual, 0.38, Vector3(0.0, 1.08, 0.0), mat_leaf)
-			_add_sphere(visual, 0.26, Vector3(0.18, 0.96, 0.10), mat_leaf)
+			var leaf_main := _add_sphere(visual, 0.38, Vector3(0.0, 1.08, 0.0), mat_leaf)
+			leaf_main.name = "FicusLeaf_Main"
+			var leaf_side := _add_sphere(visual, 0.26, Vector3(0.18, 0.96, 0.10), mat_leaf)
+			leaf_side.name = "FicusLeaf_Side"
+			if not as_ghost:
+				leaf_main.add_to_group(&"foliage")
+				leaf_main.set_meta(&"is_foliage", true)
+				leaf_side.add_to_group(&"foliage")
+				leaf_side.set_meta(&"is_foliage", true)
 		"coffee_table":
 			_add_box(visual, Vector3(fw * 0.86, 0.08, fd * 0.74), Vector3(0.0, 0.46, 0.0), mat_glow)
 			for sx in [-0.34 * fw, 0.34 * fw]:
@@ -112,7 +119,7 @@ static func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: StandardM
 	mi.position = pos
 	parent.add_child(mi)
 
-static func _add_sphere(parent: Node3D, radius: float, pos: Vector3, mat: StandardMaterial3D) -> void:
+static func _add_sphere(parent: Node3D, radius: float, pos: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var sph := SphereMesh.new()
 	sph.radius = radius
@@ -121,6 +128,7 @@ static func _add_sphere(parent: Node3D, radius: float, pos: Vector3, mat: Standa
 	mi.mesh = sph
 	mi.position = pos
 	parent.add_child(mi)
+	return mi
 
 static func _attach_collider(root: Node3D, furniture_id: String, fw: float, fd: float) -> void:
 	if furniture_id == "cat_plush_rug":

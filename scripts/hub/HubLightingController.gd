@@ -11,6 +11,7 @@ const LIGHTING_PRESETS: Dictionary = {
 		"sky_top": Color(0.28, 0.62, 0.96),
 		"sky_horizon": Color(0.76, 0.90, 1.0),
 		"ground_horizon": Color(0.68, 0.76, 0.84),
+		"fog_color": Color(0.76, 0.88, 1.0),
 		"ambient_energy": 0.45,
 		"indoor_energy": 0.60,
 	},
@@ -22,6 +23,7 @@ const LIGHTING_PRESETS: Dictionary = {
 		"sky_top": Color(0.18, 0.54, 0.96),
 		"sky_horizon": Color(0.68, 0.88, 1.0),
 		"ground_horizon": Color(0.62, 0.72, 0.82),
+		"fog_color": Color(0.74, 0.90, 0.99),
 		"ambient_energy": 0.55,
 		"indoor_energy": 0.45,
 	},
@@ -33,6 +35,7 @@ const LIGHTING_PRESETS: Dictionary = {
 		"sky_top": Color(0.32, 0.28, 0.58),
 		"sky_horizon": Color(0.98, 0.58, 0.38),
 		"ground_horizon": Color(0.55, 0.36, 0.34),
+		"fog_color": Color(0.95, 0.64, 0.46),
 		"ambient_energy": 0.40,
 		"indoor_energy": 1.15,
 	},
@@ -44,6 +47,7 @@ const LIGHTING_PRESETS: Dictionary = {
 		"sky_top": Color(0.03, 0.06, 0.16),
 		"sky_horizon": Color(0.10, 0.16, 0.34),
 		"ground_horizon": Color(0.06, 0.09, 0.18),
+		"fog_color": Color(0.11, 0.16, 0.30),
 		"ambient_energy": 0.30,
 		"indoor_energy": 1.55,
 	},
@@ -61,6 +65,7 @@ var _target_rot_deg: Vector3 = Vector3(-38.0, 28.0, 0.0)
 var _target_sky_top: Color = Color(0.28, 0.62, 0.96)
 var _target_sky_horizon: Color = Color(0.76, 0.90, 1.0)
 var _target_ground_horizon: Color = Color(0.68, 0.76, 0.84)
+var _target_fog_color: Color = Color(0.76, 0.88, 1.0)
 var _target_ambient_energy: float = 0.45
 var _target_indoor_energy: float = 0.60
 var _is_interpolating: bool = false
@@ -96,6 +101,7 @@ func apply_time_of_day(tod: String, instant: bool = false) -> void:
 	_target_sky_top = preset["sky_top"]
 	_target_sky_horizon = preset["sky_horizon"]
 	_target_ground_horizon = preset["ground_horizon"]
+	_target_fog_color = preset["fog_color"]
 	_target_ambient_energy = float(preset["ambient_energy"])
 	_target_indoor_energy = float(preset["indoor_energy"])
 
@@ -128,6 +134,7 @@ func _apply_step(weight: float) -> void:
 	if _world_env != null and is_instance_valid(_world_env) and _world_env.environment != null:
 		var env: Environment = _world_env.environment
 		env.ambient_light_energy = lerpf(env.ambient_light_energy, _target_ambient_energy, w)
+		env.fog_light_color = env.fog_light_color.lerp(_target_fog_color, w)
 		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
 			var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
 			sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(_target_sky_top, w)

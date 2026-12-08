@@ -1,0 +1,11 @@
+[gd_resource type="GradientTexture1D" load_steps=2 format=3]
+
+[sub_resource type="Gradient" id="Gradient_totk_toon"]
+interpolation_mode = 2
+offsets = PackedFloat32Array(0, 0.36, 0.48, 0.58, 1)
+colors = PackedColorArray(0, 0, 0, 1, 0.04, 0.04, 0.04, 1, 0.52, 0.52, 0.52, 1, 0.96, 0.96, 0.96, 1, 1, 1, 1, 1)
+
+[resource]
+gradient = SubResource("Gradient_totk_toon")
+width = 128
+use_hdr = false

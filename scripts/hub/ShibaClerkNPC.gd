@@ -216,7 +216,8 @@ func refresh_visual_settings(settings_override: Node = null) -> void:
 	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
 	var cel_on: bool = bool(sm.get(&"cel_shading_enabled")) if (sm != null and &"cel_shading_enabled" in sm) else true
 	var out_on: bool = bool(sm.get(&"outline_enabled")) if (sm != null and &"outline_enabled" in sm) else true
-	CelShadingApplierScript.apply_to_subtree(_visual_root, cel_on, out_on)
+	var tier: String = str(sm.get(&"active_preset")) if (sm != null and &"active_preset" in sm) else ""
+	CelShadingApplierScript.apply_to_subtree(_visual_root, cel_on, out_on, tier)
 
 func get_world_anchor_positions() -> Dictionary:
 	var base: Vector3 = global_position if is_inside_tree() else position

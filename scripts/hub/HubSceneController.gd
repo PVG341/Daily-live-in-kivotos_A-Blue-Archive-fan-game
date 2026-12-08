@@ -2655,7 +2655,15 @@ func _apply_graphics_settings_to_hub(settings_override: Node = null) -> void:
 	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
 	var world_env := find_child("WorldEnvironment", true, false) as WorldEnvironment
 	var dir_light := find_child("DirectionalLight3D", true, false) as DirectionalLight3D
-	CelShadingApplierScript.apply_environment_settings(world_env, dir_light, sm)
+	var cel_on: bool = true
+	var tier: String = "MEDIUM"
+	if sm != null and is_instance_valid(sm):
+		if &"cel_shading_enabled" in sm:
+			cel_on = bool(sm.get(&"cel_shading_enabled"))
+		if &"active_preset" in sm:
+			tier = str(sm.get(&"active_preset"))
+	CelShadingApplierScript.apply_environment_settings(world_env, dir_light, sm, false)
+	CelShadingApplierScript.apply_to_environment_subtree(self, cel_on, tier)
 	for npc in _spawned_visitors:
 		if npc != null and is_instance_valid(npc) and npc.has_method(&"refresh_visual_settings"):
 			npc.call(&"refresh_visual_settings", sm)

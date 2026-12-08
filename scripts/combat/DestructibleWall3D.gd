@@ -330,6 +330,9 @@ func take_structural_damage(amount: int, penetration_power: int = 0) -> int:
 			var hp_ratio: float = clampf(float(current_hp) / float(maxi(1, max_hp)), 0.0, 1.0)
 			var cracked_tint: Color = base_color.lerp(Color(0.32, 0.16, 0.14), (1.0 - hp_ratio) * 0.75)
 			(bm.material as StandardMaterial3D).albedo_color = cracked_tint
+			var ov_mat: Material = wall_mesh_inst.get_surface_override_material(0)
+			if ov_mat is ShaderMaterial:
+				(ov_mat as ShaderMaterial).set_shader_parameter(&"albedo_color", cracked_tint)
 
 	wall_damaged.emit(self, current_hp, max_hp)
 	if current_hp == 0:

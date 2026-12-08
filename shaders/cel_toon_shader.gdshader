@@ -1,26 +1,54 @@
 shader_type spatial;
+render_mode diffuse_toon, specular_disabled;
 
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform sampler2D albedo_texture : source_color, hint_default_white;
-uniform vec4 shadow_color : source_color = vec4(0.65, 0.65, 0.75, 1.0);
+uniform vec4 shadow_color : source_color = vec4(0.56, 0.58, 0.78, 1.0);
 uniform float shadow_threshold : hint_range(0.0, 1.0) = 0.45;
-uniform float shadow_smoothness : hint_range(0.001, 0.2) = 0.03;
+uniform float shadow_smoothness : hint_range(0.001, 0.25) = 0.08;
 uniform float alpha_scissor_threshold : hint_range(0.0, 1.0) = 0.0;
+
+uniform float use_ramp_texture : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D toon_ramp : source_color, repeat_disable, hint_default_white;
+uniform float shadow_attenuation_weight : hint_range(0.0, 1.0) = 0.85;
+uniform float face_shading_softness : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 rim_color : source_color = vec4(1.0, 0.96, 0.86, 1.0);
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float rim_power : hint_range(1.0, 8.0) = 2.6;
+uniform float rim_threshold : hint_range(0.0, 1.0) = 0.45;
 
 void fragment() {
 	vec4 tex_color = texture(albedo_texture, UV);
 	ALBEDO = albedo_color.rgb * tex_color.rgb;
-	ALPHA = tex_color.a * albedo_color.a;
-	ALPHA_SCISSOR_THRESHOLD = alpha_scissor_threshold;
 }
 
 void light() {
-	float ndotl = dot(NORMAL, LIGHT) * 0.5 + 0.5;
-	float cel_band = smoothstep(
-		shadow_threshold - shadow_smoothness,
-		shadow_threshold + shadow_smoothness,
-		ndotl
-	);
-	vec3 band_color = mix(shadow_color.rgb, vec3(1.0), cel_band);
-	DIFFUSE_LIGHT += ALBEDO * band_color * LIGHT_COLOR * ATTENUATION;
+	float raw_ndotl = dot(NORMAL, LIGHT) * 0.5 + 0.5;
+	float biased_ndotl = mix(raw_ndotl, raw_ndotl * 0.65 + 0.35, face_shading_softness);
+	float atten = clamp(ATTENUATION, 0.0, 1.0);
+	vec3 light_col = LIGHT_COLOR / PI;
+	float e0 = clamp(shadow_threshold - shadow_smoothness, 0.0, 0.999);
+	float e1 = clamp(shadow_threshold + shadow_smoothness, e0 + 0.001, 1.0);
+
+	if (LIGHT_IS_DIRECTIONAL) {
+		float shadow_factor = mix(1.0, atten, shadow_attenuation_weight);
+		float lit_input = clamp(min(biased_ndotl, shadow_factor), 0.0, 1.0);
+		float band_smooth = smoothstep(e0, e1, lit_input);
+		float band_ramp = texture(toon_ramp, vec2(lit_input, 0.5)).r;
+		float cel_val = mix(band_smooth, band_ramp, step(0.5, use_ramp_texture));
+		vec3 shaded = mix(shadow_color.rgb, vec3(1.0), cel_val);
+		DIFFUSE_LIGHT += ALBEDO * shaded * light_col;
+
+		if (rim_strength > 0.001) {
+			float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_power);
+			float r0 = clamp(rim_threshold, 0.0, 0.99);
+			float r1 = clamp(rim_threshold + 0.18, r0 + 0.001, 1.0);
+			float rim_mask = smoothstep(r0, r1, fresnel);
+			float light_mask = smoothstep(0.12, 0.55, raw_ndotl) * shadow_factor;
+			DIFFUSE_LIGHT += rim_color.rgb * rim_mask * light_mask * rim_strength * light_col;
+		}
+	} else {
+		float lit_point = smoothstep(e0, e1, biased_ndotl);
+		DIFFUSE_LIGHT += ALBEDO * light_col * atten * mix(0.35, 1.0, lit_point);
+	}
 }

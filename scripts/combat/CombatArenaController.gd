@@ -435,6 +435,7 @@ func start_run(difficulty: int = -1) -> void:
 	var layout: Array[Dictionary] = layout_generator.generate_layout(r_count, eff_diff, allow_rest)
 	if seamless_mode and encounter_zone_manager != null:
 		encounter_zone_manager.build_seamless_battlefield(room_container, layout)
+		_apply_arena_environment_cel()
 		_apply_battlefield_camera_bounds()
 	room_manager.start_dungeon(layout)
 
@@ -463,6 +464,7 @@ func load_single_room_for_test(room_type: String, difficulty: int = 1) -> void:
 	]
 	if seamless_mode and encounter_zone_manager != null:
 		encounter_zone_manager.build_seamless_battlefield(room_container, single_layout)
+		_apply_arena_environment_cel()
 		_apply_battlefield_camera_bounds()
 	room_manager.start_dungeon(single_layout)
 
@@ -1208,6 +1210,7 @@ func _on_room_loaded(room_index: int, room_data: Dictionary) -> void:
 		room_inst = room_packed.instantiate()
 		room_container.add_child(room_inst)
 		room_manager.current_room_node = room_inst
+		_apply_arena_environment_cel()
 
 	var room_info := room_inst as CombatRoomDataScript
 	current_room_info = room_info
@@ -3854,6 +3857,19 @@ func _connect_signals() -> void:
 func _on_arena_settings_changed() -> void:
 	_apply_arena_graphics_settings()
 
+func _apply_arena_environment_cel(settings_override: Node = null) -> void:
+	if room_container == null or not is_instance_valid(room_container):
+		return
+	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
+	var cel_on: bool = true
+	var tier: String = "MEDIUM"
+	if sm != null and is_instance_valid(sm):
+		if &"cel_shading_enabled" in sm:
+			cel_on = bool(sm.get(&"cel_shading_enabled"))
+		if &"active_preset" in sm:
+			tier = str(sm.get(&"active_preset"))
+	CelShadingApplierScript.apply_to_environment_subtree(room_container, cel_on, tier)
+
 func _apply_arena_graphics_settings(settings_override: Node = null) -> void:
 	var sm: Node = settings_override if settings_override != null else (get_node_or_null("/root/SettingsManager") if is_inside_tree() else null)
 	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -3862,7 +3878,8 @@ func _apply_arena_graphics_settings(settings_override: Node = null) -> void:
 	var dir_light := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 	if dir_light == null:
 		dir_light = find_child("DirectionalLight3D", true, false) as DirectionalLight3D
-	CelShadingApplierScript.apply_environment_settings(world_env, dir_light, sm)
+	CelShadingApplierScript.apply_environment_settings(world_env, dir_light, sm, true)
+	_apply_arena_environment_cel(sm)
 	if proxy_factory != null:
 		for u in squad_units:
 			if u != null and is_instance_valid(u):
