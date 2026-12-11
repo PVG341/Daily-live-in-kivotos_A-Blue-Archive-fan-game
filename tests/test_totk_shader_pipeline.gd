@@ -698,8 +698,145 @@ func _run_all() -> void:
 	root.add_child(preview_inst)
 	await process_frame
 	preview_inst.call(&"apply_preview_state", "HIGH", "EVENING", true, 1.5)
+	preview_inst.call(&"play_chibi_animation", "Cafe_Reaction", 0.3)
+	preview_inst.call(&"set_tuning_param", "shadow_threshold", 0.52)
+	preview_inst.call(&"set_view_mode", "SINGLE")
+	preview_inst.call(&"set_view_mode", "DIORAMA")
+	preview_inst.call(&"toggle_hud_visible")
+	var report_txt := str(preview_inst.call(&"format_current_tuning_report"))
+	if not check("shadow_threshold = 0.520" in report_txt, "ShaderPreviewStage tuning report must reflect updated shadow_threshold"):
+		_cleanup_node(preview_inst)
+		return
 	preview_inst.call(&"apply_preview_state", "LOW", "MORNING", false, 0.0)
 	_cleanup_node(preview_inst)
+
+	# ------------------------------------------------------------------
+	# 9. StylizedGrassField & PreviewAssetScanner
+	# ------------------------------------------------------------------
+	var GrassFieldScript := preload("res://scripts/hub/StylizedGrassField.gd")
+	var grass := GrassFieldScript.new()
+	grass.name = "TestGrassField"
+	grass.auto_sync_settings = false
+	var init_excl: Array[Rect2] = [Rect2(-2.0, -2.0, 4.0, 4.0)]
+	grass.exclusion_rects = init_excl
+	root.add_child(grass)
+	await process_frame
+
+	if not check(
+		grass.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and grass.multimesh != null
+		and grass.multimesh.mesh != null,
+		"StylizedGrassField must be MultiMeshInstance3D with cast_shadow = OFF"
+	):
+		_cleanup_node(grass)
+		return
+
+	var arrays := grass.multimesh.mesh.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var all_up: bool = not normals.is_empty()
+	for n in normals:
+		if n.distance_to(Vector3.UP) > 0.001:
+			all_up = false
+			break
+	if not check(all_up, "All grass blade vertex normals must point strictly Vector3.UP"):
+		_cleanup_node(grass)
+		return
+
+	grass.call(&"apply_quality_tier", "LOW", true)
+	var gmat_low := grass.call(&"get_grass_shader_material") as ShaderMaterial
+	if not check(
+		int(grass.call(&"get_active_instance_count")) == 300
+		and gmat_low != null
+		and is_equal_approx(float(gmat_low.get_shader_parameter(&"wind_strength")), 0.0)
+		and is_equal_approx(float(gmat_low.get_shader_parameter(&"use_ramp_texture")), 0.0),
+		"StylizedGrassField LOW must show 300 instances with wind=0 and ramp=0"
+	):
+		_cleanup_node(grass)
+		return
+
+	grass.call(&"apply_quality_tier", "MEDIUM", true)
+	var gmat_med := grass.call(&"get_grass_shader_material") as ShaderMaterial
+	if not check(
+		int(grass.call(&"get_active_instance_count")) == 1500
+		and float(gmat_med.get_shader_parameter(&"wind_strength")) > 0.03,
+		"StylizedGrassField MEDIUM must show 1500 instances with mild wind"
+	):
+		_cleanup_node(grass)
+		return
+
+	grass.call(&"apply_quality_tier", "HIGH", true)
+	var gmat_high := grass.call(&"get_grass_shader_material") as ShaderMaterial
+	if not check(
+		int(grass.call(&"get_active_instance_count")) == 4000
+		and float(gmat_high.get_shader_parameter(&"wind_strength")) > 0.08
+		and is_equal_approx(float(gmat_high.get_shader_parameter(&"use_upward_normal")), 1.0)
+		and gmat_high.next_pass == null,
+		"StylizedGrassField HIGH must show 4000 instances with full wind, upward normal, and no outline"
+	):
+		_cleanup_node(grass)
+		return
+
+	var ex_rect := Rect2(-2.0, -2.0, 4.0, 4.0)
+	var excl_ok: bool = true
+	var placed_pts: PackedVector3Array = grass.call(&"get_placed_positions")
+	if placed_pts.size() != 4000:
+		excl_ok = false
+	for pt3 in placed_pts:
+		if ex_rect.has_point(Vector2(pt3.x, pt3.z)):
+			excl_ok = false
+			break
+	if not check(excl_ok, "StylizedGrassField exclusion_rects must leave excluded region grass-free"):
+		_cleanup_node(grass)
+		return
+	_cleanup_node(grass)
+
+	var Scanner := load("res://scripts/tools/PreviewAssetScanner.gd")
+	if not check(
+		not bool(Scanner.call(&"is_path_allowed", "_MX/Cafe/Hotsprings/gachamachine/Effect/Prefab/FX_a.glb"))
+		and not bool(Scanner.call(&"is_path_allowed", "_MX/Cafe/Hotsprings/wall/FBX/OL_wall.glb"))
+		and not bool(Scanner.call(&"is_path_allowed", "_MX/Cafe/Hotsprings/chair/FX_chair.glb"))
+		and bool(Scanner.call(&"is_path_allowed", "_MX/Cafe/Hotsprings/wall/Prefab/my_hotsprings_01_wall_left.glb")),
+		"PreviewAssetScanner filter must reject /Effect/, OL_*, and FX_*"
+	):
+		return
+
+	var dev_dir: String = str(Scanner.get(&"DEFAULT_DEV_ASSETS_DIR"))
+	if DirAccess.dir_exists_absolute(dev_dir):
+		var entries: Array = Scanner.call(&"scan_dev_assets", dev_dir, true)
+		if not check(entries.size() >= 15, "Expected >= 15 deduplicated valid dev GLBs, got %d" % entries.size()):
+			return
+		var found_bathtub: String = ""
+		var has_forbidden: bool = false
+		for e in entries:
+			var rpath: String = str((e as Dictionary).get("rel_path", ""))
+			var fname: String = str((e as Dictionary).get("name", "")).to_lower()
+			if "/effect/" in rpath.to_lower() or fname.begins_with("ol_") or fname.begins_with("fx_"):
+				has_forbidden = true
+			if fname == "my_hotsprings_woodenbathtub.glb":
+				found_bathtub = str((e as Dictionary).get("path", ""))
+		if not check(not has_forbidden and not found_bathtub.is_empty(), "Dev GLB scan must omit forbidden assets and prefer textured FBX woodenbathtub"):
+			return
+
+		var tub_inst := Scanner.call(&"load_glb_instance", found_bathtub, true) as Node3D
+		if not check(tub_inst != null, "Must load real woodenbathtub GLB cleanly"):
+			return
+		root.add_child(tub_inst)
+		var aligned_aabb: AABB = Scanner.call(&"align_node_to_ground", tub_inst, false, true, 0.0)
+		if not check(absf(aligned_aabb.position.y) < 0.02, "Ground alignment must place bottom at y=0.0, got %.3f" % aligned_aabb.position.y):
+			_cleanup_node(tub_inst)
+			return
+		CelApplierScript.apply_to_environment_subtree(tub_inst, true, "HIGH")
+		var tub_mi := _find_mi(tub_inst, "woodenbathtub")
+		var tub_ov := tub_mi.get_surface_override_material(0) as ShaderMaterial if tub_mi != null else null
+		if not check(
+			tub_ov != null and tub_ov.shader == cel_sh and tub_ov.next_pass == null
+			and tub_ov.get_shader_parameter(&"albedo_texture") != null,
+			"Dev GLB environment cel-shading must keep albedo_texture and never add outlines"
+		):
+			_cleanup_node(tub_inst)
+			return
+		CelApplierScript.apply_to_environment_subtree(tub_inst, false, "HIGH")
+		_cleanup_node(tub_inst)
 
 	await process_frame
 	if not check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) <= baseline_orphans, "test_totk_shader_pipeline must leave 0 orphan nodes"):

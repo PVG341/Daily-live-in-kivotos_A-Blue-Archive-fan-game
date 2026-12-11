@@ -46,3 +46,22 @@ enabled=PackedStringArray("res://addons/GDQuest_GDScript_formatter/plugin.cfg", 
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+
+[shader_globals]
+
+global_shadow_color={
+"type": "color",
+"value": Color(0.46, 0.48, 0.72, 1)
+}
+global_fog_color={
+"type": "color",
+"value": Color(0.76, 0.88, 1, 1)
+}
+global_warm_light_color={
+"type": "color",
+"value": Color(1, 0.96, 0.88, 1)
+}
+global_wind_strength={
+"type": "float",
+"value": 0.09
+}

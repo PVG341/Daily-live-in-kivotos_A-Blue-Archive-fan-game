@@ -66,6 +66,15 @@ static func _resolve_quality_tier(explicit_tier: String) -> String:
 				return preset
 	return "MEDIUM"
 
+static func _has_skip_cel_guard(node: Node) -> bool:
+	if node == null or not is_instance_valid(node):
+		return true
+	if node.is_in_group(&"skip_cel_applier"):
+		return true
+	if node is GeometryInstance3D and (node as GeometryInstance3D).material_override is ShaderMaterial:
+		return true
+	return false
+
 static func apply_to_subtree(
 	root_node: Node,
 	cel_enabled: bool,
@@ -79,6 +88,8 @@ static func apply_to_subtree(
 	var stack: Array[Node] = [root_node]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if _has_skip_cel_guard(cur):
+			continue
 		if cur is MeshInstance3D:
 			var mi := cur as MeshInstance3D
 			if not _should_skip_mesh(mi):
@@ -88,6 +99,8 @@ static func apply_to_subtree(
 	return count
 
 static func _should_skip_mesh(mi: MeshInstance3D) -> bool:
+	if _has_skip_cel_guard(mi):
+		return true
 	var n: String = str(mi.name)
 	if n in SKIP_MESH_NAMES or n.begins_with("HPBar"):
 		return true
@@ -193,6 +206,7 @@ static func _apply_to_mesh_instance(
 		cel_mat.set_shader_parameter(&"alpha_scissor_threshold", scissor)
 		cel_mat.set_shader_parameter(&"use_ramp_texture", use_ramp)
 		cel_mat.set_shader_parameter(&"toon_ramp", TOON_RAMP)
+		cel_mat.set_shader_parameter(&"use_global_palette", 0.0)
 		cel_mat.set_shader_parameter(&"rim_color", Color(1.0, 0.96, 0.86, 1.0))
 		cel_mat.set_shader_parameter(&"rim_power", 2.6)
 		cel_mat.set_shader_parameter(&"rim_threshold", 0.45)
@@ -330,6 +344,7 @@ static func _build_env_cel_material(base_mat: BaseMaterial3D, tier: String) -> S
 	cel_mat.set_shader_parameter(&"alpha_scissor_threshold", scissor)
 	cel_mat.set_shader_parameter(&"use_ramp_texture", 1.0 if tier != "LOW" else 0.0)
 	cel_mat.set_shader_parameter(&"toon_ramp", TOON_RAMP)
+	cel_mat.set_shader_parameter(&"use_global_palette", 0.0)
 	cel_mat.set_shader_parameter(&"shadow_color", Color(0.42, 0.46, 0.68, 1.0) if tier != "LOW" else Color(0.48, 0.52, 0.72, 1.0))
 	cel_mat.set_shader_parameter(&"shadow_threshold", 0.45)
 	cel_mat.set_shader_parameter(&"shadow_smoothness", 0.08)
@@ -425,6 +440,8 @@ static func apply_to_environment_subtree(
 	var stack: Array[Node] = [root_node]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if _has_skip_cel_guard(cur):
+			continue
 		if cur != root_node and _should_skip_env_subtree(cur):
 			continue
 		if cur is MeshInstance3D:
@@ -442,6 +459,8 @@ static func _apply_env_to_mesh_instance(
 	cel_enabled: bool,
 	tier: String = "MEDIUM"
 ) -> int:
+	if _has_skip_cel_guard(mi):
+		return 0
 	if mi.mesh == null:
 		return 0
 	var surf_count: int = mi.mesh.get_surface_count()
@@ -491,6 +510,8 @@ static func _apply_env_to_csg(
 	cel_enabled: bool,
 	tier: String = "MEDIUM"
 ) -> int:
+	if _has_skip_cel_guard(csg):
+		return 0
 	var orig_mat: Material = null
 	if csg.has_meta(&"_cel_has_orig_csg") and bool(csg.get_meta(&"_cel_has_orig_csg")):
 		var raw_orig: Variant = csg.get_meta(&"_cel_orig_csg_mat", null)
